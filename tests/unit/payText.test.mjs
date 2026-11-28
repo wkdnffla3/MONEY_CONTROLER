@@ -69,3 +69,13 @@ test('등록한 카드와 맞추기, 지난 내역으로 카테고리 추천', (
   assert.equal(by['스타벅스'], '카페·간식');
   assert.equal(by['월급'], undefined);
 });
+
+test('안드로이드 앱이 넘긴 #pay= 글 읽기', async () => {
+  globalThis.window = globalThis.window || { location: { hash: '' } };
+  const { payTextFromHash } = await import('../../src/lib/shareTarget.js');
+  const text = '[신한카드] 승인 12,000원 스타벅스';
+  assert.equal(payTextFromHash('#pay=' + encodeURIComponent(text)), text);
+  assert.equal(payTextFromHash('#list'), '');
+  assert.equal(payTextFromHash('#pay=%E0%A4%A'), ''); // 깨진 글자
+  assert.equal(payTextFromHash('#pay=' + 'a'.repeat(3000)).length, 2000);
+});

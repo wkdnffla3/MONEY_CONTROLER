@@ -91,3 +91,27 @@ describe('공유 → 가계부', () => {
     await ctx.close();
   });
 });
+
+describe('안드로이드 앱 카드 알림 (#pay=)', () => {
+  const NOTI = '신한카드 승인\n12,000원 일시불\n11/27 14:23 스타벅스';
+  test('처음 열 때 #pay= 로 열리면 입력 창을 채우고 주소에서 지움', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed(), path: '#pay=' + encodeURIComponent(NOTI) });
+    await page.waitForSelector('.sheet .amount-input input');
+    assert.equal(await page.inputValue('.sheet .amount-input input'), '12,000');
+    assert.equal(await page.inputValue('.sheet input[id$="-memo"]'), '스타벅스');
+    assert.equal(new URL(page.url()).hash, '');
+    assert.equal((await db(page)).transactions.length, 1); // 저장은 직접
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+
+  test('이미 열려 있을 때 알림을 누르면(# 만 바뀜) 입력 창이 열림', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed() });
+    await page.evaluate((t) => { window.location.hash = '#pay=' + encodeURIComponent(t); }, NOTI.replace('12,000', '7,500'));
+    await page.waitForSelector('.sheet .amount-input input');
+    assert.equal(await page.inputValue('.sheet .amount-input input'), '7,500');
+    assert.equal(new URL(page.url()).hash, '');
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+});

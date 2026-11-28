@@ -8,6 +8,16 @@ export const SHARE_PARAM = 'share';
 /** 공유로 열렸는지 (주소에 ?share=1) */
 export const openedFromShare = (search = window.location.search) => new URLSearchParams(search).has(SHARE_PARAM);
 
+// 안드로이드 앱(android/)이 카드 앱 알림을 읽어 "https://…/#pay=<알림 글>" 로 열 때.
+// 주소의 # 뒷부분은 브라우저가 서버로 보내지 않아서 알림 글이 기기 밖으로 나가지 않음
+export const PAY_HASH = '#pay=';
+
+/** 주소의 #pay= 글 (없으면 '') */
+export function payTextFromHash(hash = window.location.hash) {
+  if (typeof hash !== 'string' || !hash.startsWith(PAY_HASH)) return '';
+  try { return decodeURIComponent(hash.slice(PAY_HASH.length)).slice(0, 2000); } catch { return ''; }
+}
+
 /** 받아 둔 공유 글을 꺼내고 지움. 없거나 읽을 수 없으면 '' */
 export async function takeSharedText() {
   try {

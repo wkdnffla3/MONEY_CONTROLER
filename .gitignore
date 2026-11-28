@@ -6,3 +6,14 @@ dist
 .DS_Store
 tests/.build
 test-results
+
+# 안드로이드 앱 (android/) — 빌드 결과·개인 설정·서명 키는 올리지 않음
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/.idea
+android/*.iml
+android/app/release
+*.jks
+*.keystore

@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 웹앱 주소·앱 ID는 android/gradle.properties 에서
+def ledgerHost = (project.findProperty('LEDGER_HOST') ?: 'moneyc-nine.vercel.app').toString().trim()
+def ledgerAppId = (project.findProperty('LEDGER_APP_ID') ?: 'app.moneyc.ledger').toString().trim()
+
+android {
+    namespace 'app.moneyc.ledger'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId ledgerAppId
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+
+        manifestPlaceholders = [hostName: ledgerHost]
+        resValue 'string', 'ledger_host', ledgerHost
+        resValue 'string', 'launch_url', "https://${ledgerHost}/"
+        // 이 앱이 웹앱 주소의 주인임을 알리는 값 (웹앱의 /.well-known/assetlinks.json 과 짝 → 주소창 없이 앱처럼 보임)
+        resValue 'string', 'asset_statements',
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${ledgerHost}\\\"}}]"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // 웹앱을 크롬 엔진으로 앱처럼 띄우는 구글 라이브러리 (Trusted Web Activity)
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    testImplementation 'junit:junit:4.13.2'
+}
