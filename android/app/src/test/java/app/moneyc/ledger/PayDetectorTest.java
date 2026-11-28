@@ -45,6 +45,13 @@ public class PayDetectorTest {
     }
 
     @Test
+    public void 바로_기록_주소는_paysave() {
+        assertEquals("https://example.com/#paysave=%EC%8A%B9%EC%9D%B8%2012%2C000%EC%9B%90",
+            PayDetector.paySaveUrl("example.com", "승인 12,000원"));
+        assertEquals("https://example.com/#paysave=", PayDetector.paySaveUrl("example.com", null));
+    }
+
+    @Test
     public void 첫_금액() {
         assertEquals(12000L, PayDetector.firstAmount("승인 12,000원 누적 50,000원"));
         assertEquals(0L, PayDetector.firstAmount("금액 없음"));

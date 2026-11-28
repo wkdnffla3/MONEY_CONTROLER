@@ -43,6 +43,13 @@ final class Notifier {
         int id = payText.hashCode();
         PendingIntent pi = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        // "바로 기록": 입력 창 없이 저장 (웹앱이 되돌리기 안내). 같은 알림 글이면 웹앱이 같은 ID로 저장해 두 번 눌러도 한 건
+        Intent save = new Intent(c, OpenPayActivity.class)
+            .putExtra(OpenPayActivity.EXTRA_URL, PayDetector.paySaveUrl(c.getString(R.string.ledger_host), payText))
+            .putExtra(OpenPayActivity.EXTRA_NOTIFICATION, id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent savePi = PendingIntent.getActivity(c, id * 31 + 7, save, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
         Intent settings = new Intent(c, SetupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent settingsPi = PendingIntent.getActivity(c, 1, settings, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
@@ -53,6 +60,7 @@ final class Notifier {
             .setStyle(new Notification.BigTextStyle().bigText(payText))
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "바로 기록", savePi).build())
             .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "알림 설정", settingsPi).build())
             .setColor(c.getColor(R.color.brand));
         NotificationManager nm = c.getSystemService(NotificationManager.class);

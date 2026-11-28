@@ -33,8 +33,8 @@ import { CategoriesContext, CategoryActionsContext, checkNewCategory, resolveCat
 import NavTabs from './components/NavTabs';
 import { MAX_QTY, summarize as summarizeShopping } from './lib/shopping';
 import { FormDataContext } from './lib/formData';
-import { categoryByMemo, matchCard, parsePayText } from './lib/payText';
-import { openedFromShare, payTextFromHash, takeSharedText } from './lib/shareTarget';
+import { categoryByMemo, matchCard, parsePayText, payTxData, payTxId } from './lib/payText';
+import { openedFromShare, payFromHash, takeSharedText } from './lib/shareTarget';
 import { allTags, compareMonths, lastPrices as computeLastPrices, normalizeName } from './lib/analysis';
 import CardBills from './components/CardBills';
 import MonthCompare from './components/MonthCompare';
@@ -261,25 +261,48 @@ export default function App() {
     } });
     show('결제 내용을 읽었어요. 확인하고 저장해 주세요.');
   };
-  const openFromPayRef = useRef(openFromPayText);
-  openFromPayRef.current = openFromPayText;
+  // 안드로이드 앱 알림의 "바로 기록"(#paysave=): 입력 창 없이 바로 저장 + 되돌리기.
+  // 같은 결제 글은 같은 ID(payTxId) → 두 번 눌러도 한 건. 금액을 못 읽었거나 취소 문자면 바로 저장하지 않고 안내
+  const savePayText = (text) => {
+    const r = parsePayText(text);
+    const memberId = meId && members.some((m) => m.id === meId) ? meId : null;
+    const data = payTxData(r, { cards: ledger.cards, categoryFor, expenseCats: cats.expense, memberId, today: todayStr() });
+    if (!data) { openFromPayText(text); return; }
+    const id = payTxId(text);
+    if (ledger.tx[id]) { show('이미 기록한 결제예요. 고칠 게 있으면 수정해 주세요.'); setSheet({ kind: 'edit', id }); return; }
+    const [y, m] = data.date.split('-').map(Number);
+    if (y !== ym.y || m !== ym.m) setYm({ y, m });
+    ledger.saveTx(id, data)
+      .then(({ synced }) => show(`💳 ${data.memo || '결제'} ${won(data.amount)} 기록 · ${data.category}${savedSuffix(synced, navigator.onLine !== false)}`,
+        () => ledger.deleteTx(id).then(() => show('되돌렸어요')).catch(() => {}), { ms: 8000 }))
+      .catch(fail('저장하지 못했어요'));
+  };
+  const openFromPayRef = useRef({ open: openFromPayText, save: savePayText });
+  openFromPayRef.current = { open: openFromPayText, save: savePayText };
   useEffect(() => {
     if (!uid) return undefined;
     if (openedFromShare()) {
       window.history.replaceState(null, '', window.location.pathname + window.location.hash);
-      takeSharedText().then((text) => openFromPayRef.current(text));
+      takeSharedText().then((text) => openFromPayRef.current.open(text));
     }
-    // 안드로이드 앱이 카드 알림으로 열 때(#pay=…). 앱이 이미 열려 있으면 주소의 # 만 바뀜(hashchange)
+    // 안드로이드 앱이 카드 알림으로 열 때(#pay=… 입력 창, #paysave=… 바로 기록). 앱이 이미 열려 있으면 주소의 # 만 바뀜(hashchange)
     const fromHash = () => {
-      const text = payTextFromHash();
+      const { text, save } = payFromHash();
       if (!text) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      openFromPayRef.current(text);
+      if (save) setPendingSave(text); // 카테고리·카드·내역을 기기 캐시나 서버에서 받은 뒤 저장 (아래 효과)
+      else openFromPayRef.current.open(text);
     };
     fromHash();
     window.addEventListener('hashchange', fromHash);
     return () => window.removeEventListener('hashchange', fromHash);
   }, [uid]);
+  const [pendingSave, setPendingSave] = useState('');
+  useEffect(() => {
+    if (!pendingSave || (ledger.status !== 'ok' && ledger.status !== 'error')) return;
+    setPendingSave('');
+    openFromPayRef.current.save(pendingSave);
+  }, [pendingSave, ledger.status]);
 
   // 첫 화면이 뜬 뒤 한가할 때 나머지 화면을 미리 받아 둠 (오프라인 대비, 탭 이동이 즉시)
   useEffect(() => { if (uid) prefetchScreens(); }, [uid]);

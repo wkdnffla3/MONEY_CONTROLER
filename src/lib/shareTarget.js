@@ -11,12 +11,21 @@ export const openedFromShare = (search = window.location.search) => new URLSearc
 // 안드로이드 앱(android/)이 카드 앱 알림을 읽어 "https://…/#pay=<알림 글>" 로 열 때.
 // 주소의 # 뒷부분은 브라우저가 서버로 보내지 않아서 알림 글이 기기 밖으로 나가지 않음
 export const PAY_HASH = '#pay=';
+// 알림의 "바로 기록" 버튼: 입력 창 없이 바로 저장 (되돌리기 가능)
+export const PAY_SAVE_HASH = '#paysave=';
 
-/** 주소의 #pay= 글 (없으면 '') */
-export function payTextFromHash(hash = window.location.hash) {
-  if (typeof hash !== 'string' || !hash.startsWith(PAY_HASH)) return '';
-  try { return decodeURIComponent(hash.slice(PAY_HASH.length)).slice(0, 2000); } catch { return ''; }
+/** 주소의 결제 글 → { text, save }. #pay= 는 입력 창 채우기, #paysave= 는 바로 저장. 없으면 text '' */
+export function payFromHash(hash = window.location.hash) {
+  const none = { text: '', save: false };
+  if (typeof hash !== 'string') return none;
+  const save = hash.startsWith(PAY_SAVE_HASH);
+  const prefix = save ? PAY_SAVE_HASH : hash.startsWith(PAY_HASH) ? PAY_HASH : '';
+  if (!prefix) return none;
+  try { return { text: decodeURIComponent(hash.slice(prefix.length)).slice(0, 2000), save }; } catch { return none; }
 }
+
+/** 주소의 #pay=·#paysave= 글 (없으면 '') */
+export const payTextFromHash = (hash = window.location.hash) => payFromHash(hash).text;
 
 /** 받아 둔 공유 글을 꺼내고 지움. 없거나 읽을 수 없으면 '' */
 export async function takeSharedText() {

@@ -79,3 +79,41 @@ test('안드로이드 앱이 넘긴 #pay= 글 읽기', async () => {
   assert.equal(payTextFromHash('#pay=%E0%A4%A'), ''); // 깨진 글자
   assert.equal(payTextFromHash('#pay=' + 'a'.repeat(3000)).length, 2000);
 });
+
+test('#paysave= 는 바로 저장, #pay= 는 입력 창', async () => {
+  globalThis.window = globalThis.window || { location: { hash: '' } };
+  const { payFromHash, payTextFromHash } = await import('../../src/lib/shareTarget.js');
+  const text = '[신한카드] 승인 12,000원 스타벅스';
+  assert.deepEqual(payFromHash('#paysave=' + encodeURIComponent(text)), { text, save: true });
+  assert.deepEqual(payFromHash('#pay=' + encodeURIComponent(text)), { text, save: false });
+  assert.deepEqual(payFromHash('#paysave=%E0%A4%A'), { text: '', save: false });
+  assert.deepEqual(payFromHash('#payment'), { text: '', save: false });
+  assert.equal(payTextFromHash('#paysave=' + encodeURIComponent(text)), text);
+});
+
+test('payTxId: 같은 글이면 같은 ID, 띄어쓰기 차이 무시, 다른 글은 다른 ID', async () => {
+  const { payTxId } = await import('../../src/lib/payText.js');
+  const a = payTxId('신한카드 승인\n12,000원 스타벅스');
+  assert.match(a, /^pay-[0-9a-z]+$/);
+  assert.ok(a.length <= 64);
+  assert.equal(payTxId('  신한카드  승인 12,000원\n스타벅스 '), a);
+  assert.notEqual(payTxId('신한카드 승인\n13,000원 스타벅스'), a);
+});
+
+test('payTxData: 예전 카테고리·카드·할부, 없으면 첫 카테고리·카드 없음', async () => {
+  const { payTxData, parsePayText } = await import('../../src/lib/payText.js');
+  const expenseCats = [{ name: '식비' }, { name: '카페' }];
+  const cards = [{ id: 'c1', name: '신한카드' }];
+  const r = parsePayText('[신한카드] 승인 45,000원 3개월 11/27 14:23 스타벅스', today);
+  const d = payTxData(r, { cards, categoryFor: { '스타벅스': '카페' }, expenseCats, memberId: 'm1', today: '2026-11-28', now: 5 });
+  assert.deepEqual(d, { type: 'expense', amount: 45000, category: '카페', memo: '스타벅스', date: '2026-11-27', memberId: 'm1', tags: [], cardId: 'c1', inst: 3, createdAt: 5 });
+  // 지운 카테고리·모르는 카드 → 첫 카테고리, 카드 없음·일시불
+  const d2 = payTxData(r, { cards: [], categoryFor: { '스타벅스': '없는것' }, expenseCats, today: '2026-11-28' });
+  assert.equal(d2.category, '식비');
+  assert.equal(d2.cardId, null);
+  assert.equal(d2.inst, 1);
+  // 취소·금액 없음·카테고리 없음 → 바로 저장 안 함
+  assert.equal(payTxData(parsePayText('신한카드 승인취소 12,000원', today), { expenseCats }), null);
+  assert.equal(payTxData(parsePayText('카드 승인 완료', today), { expenseCats }), null);
+  assert.equal(payTxData(r, { expenseCats: [] }), null);
+});
