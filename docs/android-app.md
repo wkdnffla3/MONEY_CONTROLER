@@ -94,6 +94,8 @@ $env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USE
 | "기록할까요?" 알림이 안 옴 | 알림 접근이 켜져 있는지, 절전 예외, 카드 알림 설정의 앱 목록에서 그 앱이 켜져 있는지 |
 | 한동안 잘 되다가 멈춤 | 절전 예외(삼성 "제한 없음"), 휴대폰 재부팅 후 앱을 한 번 열기 |
 | 입력 창이 비어 있음 | 그 카드 앱의 알림 문구를 아직 못 읽는 형식 → 카드번호·이름을 지우고 문구를 알려 주세요 (`src/lib/payText.js`에 추가) |
+| Play 프로텍트가 설치를 막음 | 알림 읽기 권한 때문. 차단 창의 "세부정보 → 무시하고 설치", 없으면 Play 스토어 → 프로필 → Play 프로텍트 → ⚙️ → "앱 검사" 잠깐 끄고 설치 후 **다시 켜기** |
+| 알림 접근을 켤 수 없음("제한된 설정") | 설정 → 애플리케이션 → 가계부 → ⋮ → "제한된 설정 허용" 후 다시 켜기 (안드로이드 13+) |
 | 앱 위에 주소창이 보임 | 2단계의 assetlinks.json 등록, 배포 후 앱 삭제·재설치 |
 
 ## 개발 메모
@@ -101,5 +103,6 @@ $env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USE
 - 구조: `MainActivity`(아이콘 → 처음엔 설정, 그다음 웹앱) · `LauncherActivity`(androidbrowserhelper, 웹앱을 Trusted Web Activity로) · `PayNotificationListener`(알림 읽기) · `PayDetector`(결제 알림 판별·주소 만들기, 단위 테스트 `app/src/test`) · `Notifier`("기록할까요?" 알림) · `SetupActivity`(설정 화면) · `Prefs`(앱별 켜기·끄기, 기기에만 저장)
 - 웹앱 쪽: `src/lib/shareTarget.js` `payTextFromHash` → `App.openFromPayText` → `src/lib/payText.js` `parsePayText`
 - 웹앱 주소·앱 ID: `android/gradle.properties`의 `LEDGER_HOST`, `LEDGER_APP_ID`
+- 가계부(LauncherActivity)는 항상 `MainActivity.ledgerIntent`(NEW_TASK + 주소)로 연다. 그냥 `new Intent(this, LauncherActivity.class)`로 열면 라이브러리가 "이미 열려 있음"으로 보고 바로 닫아 아무 일도 안 일어남
 - 앱을 고치면 `android/app/build.gradle`의 `versionCode`를 1씩 올린 뒤 같은 키로 다시 서명해서 설치(덮어쓰기)
 - Play 스토어에 올리려면 개발자 등록(25달러), 알림 접근 권한 사용 설명·개인정보 처리방침 링크가 필요해요

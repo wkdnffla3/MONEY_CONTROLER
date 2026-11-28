@@ -26,9 +26,19 @@ public class MainActivity extends Activity {
             Prefs.markSetupShown(this);
             startActivity(new Intent(this, SetupActivity.class));
         } else {
-            startActivity(new Intent(this, LauncherActivity.class));
+            startActivity(ledgerIntent(this));
         }
         finish();
+    }
+
+    /**
+     * 가계부(웹앱)를 여는 인텐트. 반드시 새 작업(NEW_TASK) + 주소를 붙여서 연다.
+     * androidbrowserhelper 의 LauncherActivity 는 NEW_TASK 없이 열리면 자기를 새 작업으로 다시 여는데,
+     * 그때 앞의 것이 아직 살아 있으면 "이미 열려 있음"으로 보고 주소 없는 새 화면을 바로 닫아 버림 (= 아무 일도 안 일어남)
+     */
+    static Intent ledgerIntent(android.content.Context c) {
+        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(c.getString(R.string.launch_url)), c, LauncherActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     private void addSetupShortcut() {
