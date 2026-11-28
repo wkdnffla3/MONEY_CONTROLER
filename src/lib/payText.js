@@ -110,3 +110,35 @@ export function categoryByMemo(txList) {
   }
   return out;
 }
+
+/**
+ * 같은 결제 글이면 항상 같은 내역 ID (안드로이드 앱 "바로 기록"을 두 번 눌러도 한 건만).
+ * 띄어쓰기·줄바꿈 차이는 무시
+ */
+export function payTxId(text) {
+  const s = String(text ?? '').slice(0, MAX_PAY_TEXT).replace(/\s+/g, ' ').trim();
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+    b = (b ^ (b >>> 15)) >>> 0;
+  }
+  return `pay-${a.toString(36)}${b.toString(36)}`;
+}
+
+/**
+ * 읽은 결제(parsePayText 결과) → 바로 저장할 지출 내역. 금액이 없거나 취소 문자면 null
+ *  카테고리: 같은 가맹점에 예전에 쓴 것(지금 있는 카테고리일 때), 없으면 지출 카테고리 첫 번째
+ *  카드: 등록한 카드와 이름이 맞으면 그 카드(할부 포함), 아니면 카드 없음·일시불
+ */
+export function payTxData(r, { cards = [], categoryFor = {}, expenseCats = [], memberId = null, today = '', now = Date.now() } = {}) {
+  if (!r || !r.ok || r.cancel) return null;
+  const memo = String(r.merchant || '').trim();
+  const known = memo ? categoryFor[memo.toLowerCase()] : undefined;
+  const category = known && expenseCats.some((c) => c.name === known) ? known : expenseCats[0]?.name;
+  const date = r.date || today;
+  if (!category || !date) return null;
+  const cardId = matchCard(cards, r.cardHint);
+  return { type: 'expense', amount: r.amount, category, memo, date, memberId, tags: [], cardId, inst: cardId ? r.inst || 1 : 1, createdAt: now };
+}

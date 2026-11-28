@@ -115,3 +115,52 @@ describe('안드로이드 앱 카드 알림 (#pay=)', () => {
     await ctx.close();
   });
 });
+
+describe('안드로이드 앱 알림의 "바로 기록" (#paysave=)', () => {
+  const NOTI = '신한카드 승인\n12,000원 일시불\n11/27 14:23 스타벅스';
+  test('입력 창 없이 바로 저장(예전 카테고리·카드) → 같은 알림을 또 누르면 한 건 그대로 + 수정 창', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed(), path: '#paysave=' + encodeURIComponent(NOTI) });
+    await page.waitForSelector('.toast:has-text("기록")');
+    assert.match(await page.innerText('.toast'), /스타벅스.*12,000원.*카페·간식/);
+    assert.equal(await page.locator('.sheet').count(), 0);
+    assert.equal(new URL(page.url()).hash, '');
+    await page.waitForTimeout(600);
+    const saved = (await db(page)).transactions.filter((t) => t.id !== 'old1');
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].id, /^pay-/);
+    assert.equal(saved[0].amount, 12000);
+    assert.equal(saved[0].category, '카페·간식');
+    assert.equal(saved[0].card_id, 'k1');
+    assert.match(saved[0].date, /-11-27$/);
+    // 같은 알림의 "바로 기록"을 또 누름 → 새로 저장하지 않고 수정 창
+    await page.evaluate((t) => { window.location.hash = '#paysave=' + encodeURIComponent(t); }, NOTI);
+    await page.waitForSelector('.toast:has-text("이미 기록한 결제")');
+    await page.waitForSelector('.sheet .amount-input input');
+    assert.equal(await page.inputValue('.sheet .amount-input input'), '12,000');
+    assert.equal((await db(page)).transactions.length, 2);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+
+  test('되돌리기를 누르면 지워짐', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed(), path: '#paysave=' + encodeURIComponent(NOTI) });
+    await page.waitForSelector('.toast:has-text("기록")');
+    await page.waitForTimeout(600);
+    assert.equal((await db(page)).transactions.length, 2);
+    await page.click('.toast button:has-text("되돌리기")');
+    await page.waitForSelector('.toast:has-text("되돌렸어요")');
+    await page.waitForTimeout(600);
+    assert.deepEqual((await db(page)).transactions.map((t) => t.id), ['old1']);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+
+  test('취소 알림은 바로 저장하지 않고 안내', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed(), path: '#paysave=' + encodeURIComponent('신한카드 승인취소 12,000원 11/27 스타벅스') });
+    await page.waitForSelector('.toast:has-text("승인 취소")');
+    await page.waitForTimeout(400);
+    assert.equal((await db(page)).transactions.length, 1);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+});

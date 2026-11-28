@@ -64,6 +64,11 @@ public final class PayDetector {
         return "https://" + host + "/#pay=" + encode(text == null ? "" : text);
     }
 
+    /** "바로 기록" 주소: 웹앱이 입력 창 없이 바로 저장 (되돌리기 가능). 웹앱 src/lib/shareTarget.js 의 PAY_SAVE_HASH */
+    public static String paySaveUrl(String host, String text) {
+        return "https://" + host + "/#paysave=" + encode(text == null ? "" : text);
+    }
+
     /** 자바스크립트 encodeURIComponent 와 같은 규칙 (공백은 %20, +는 쓰지 않음) */
     public static String encode(String s) {
         StringBuilder b = new StringBuilder();
