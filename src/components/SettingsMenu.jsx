@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { THEMES, THEME_LABELS, getTheme, saveTheme, applyTheme } from '../lib/theme';
+import { ANDROID_APK_URL, isInAndroidApp, showAndroidApp } from '../lib/androidApp';
 
 const ITEMS = [
   ['share', '🏠', '가계부 공유', '각자 계정으로 같은 가계부 쓰기'],
@@ -50,6 +51,15 @@ export default function SettingsMenu({ onOpen, counts = {}, shared = false, back
           </button>
         </li>
       ))}
+      {showAndroidApp(ANDROID_APK_URL, navigator.userAgent, isInAndroidApp()) ? (
+        <li>
+          <a className="menu-link" href={ANDROID_APK_URL} target="_blank" rel="noopener noreferrer">
+            <span className="mi">📱</span>
+            <span className="mt"><b>안드로이드 앱 받기</b><small>카드 결제 알림으로 바로 입력 · 설치 파일(APK)</small></span>
+            <span className="chev" aria-hidden="true">↗</span>
+          </a>
+        </li>
+      ) : null}
     </ul>
     </>
   );

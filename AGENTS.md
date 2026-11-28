@@ -26,7 +26,7 @@ npm run test:all     # 위 전부
 node scripts/gen-vapid.mjs   # 웹 푸시 VAPID 키 한 쌍 + 웹훅 비밀 값 예시 출력
 ```
 
-환경 변수(`.env.local`, Vercel): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`(선택).
+환경 변수(`.env.local`, Vercel): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`(선택), `VITE_ANDROID_APK_URL`(선택, GitHub 릴리스 APK 주소 → 안드로이드 기기 메뉴에 "📱 안드로이드 앱 받기", `lib/androidApp.js`, 앱 안(TWA, referrer `android-app://`)에선 숨김). 안드로이드 정식 APK는 `scripts/release-android.ps1`(서명 키 `android/keystore.properties`, 깃허브에 안 올림)로 만들어 태그 `android-v<versionName>` 릴리스에 `ledger.apk`로 올린다.
 `VITE_`로 시작하는 값은 빌드 결과에 그대로 들어가므로 **공개돼도 되는 값만** 넣는다. service_role 키, VAPID 비밀키, 웹훅 비밀 값은 절대 넣지 않는다.
 
 ## 3. 폴더 구조
