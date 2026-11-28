@@ -17,8 +17,6 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import com.google.androidbrowserhelper.trusted.LauncherActivity;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -89,7 +87,7 @@ public class SetupActivity extends Activity {
         View gap = new View(this);
         gap.setMinimumHeight(dp(16));
         root.addView(gap);
-        button("가계부 열기", v -> { startActivity(new Intent(this, LauncherActivity.class)); finish(); });
+        button("가계부 열기", v -> { startActivity(MainActivity.ledgerIntent(this)); finish(); });
     }
 
     private void open(Intent i) {
