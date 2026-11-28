@@ -6,6 +6,15 @@ plugins {
 def ledgerHost = (project.findProperty('LEDGER_HOST') ?: 'moneyc-nine.vercel.app').toString().trim()
 def ledgerAppId = (project.findProperty('LEDGER_APP_ID') ?: 'app.moneyc.ledger').toString().trim()
 
+// 정식 서명 키: android/keystore.properties (깃허브에 올리지 않음) 또는 환경 변수.
+//   storeFile=C:/Users/나/ledger-release.jks  storePassword=…  keyAlias=ledger  keyPassword=…
+// 없으면 release APK 는 서명 없이 만들어짐 (설치 불가 → 키를 먼저 만들기, docs/android-app.md)
+def signProps = new Properties()
+def signFile = rootProject.file('keystore.properties')
+if (signFile.exists()) signFile.withInputStream { signProps.load(it) }
+def signValue = { String key, String envKey -> (signProps.getProperty(key) ?: System.getenv(envKey) ?: '').trim() }
+def releaseStore = signValue('storeFile', 'LEDGER_KEYSTORE')
+
 android {
     namespace 'app.moneyc.ledger'
     compileSdk 35
@@ -25,9 +34,21 @@ android {
             "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${ledgerHost}\\\"}}]"
     }
 
+    signingConfigs {
+        if (releaseStore) {
+            release {
+                storeFile file(releaseStore)
+                storePassword signValue('storePassword', 'LEDGER_KEYSTORE_PASSWORD')
+                keyAlias signValue('keyAlias', 'LEDGER_KEY_ALIAS') ?: 'ledger'
+                keyPassword signValue('keyPassword', 'LEDGER_KEY_PASSWORD') ?: signValue('storePassword', 'LEDGER_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (releaseStore) signingConfig signingConfigs.release
         }
     }
 

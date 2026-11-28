@@ -7,11 +7,12 @@ dist
 tests/.build
 test-results
 
-# 안드로이드 앱 (android/) — 빌드 결과·개인 설정·서명 키는 올리지 않음
+# ?덈뱶濡쒖씠????(android/) ??鍮뚮뱶 寃곌낵쨌媛쒖씤 ?ㅼ젙쨌?쒕챸 ?ㅻ뒗 ?щ━吏 ?딆쓬
 android/.gradle
 android/build
 android/app/build
 android/local.properties
+android/keystore.properties
 android/.idea
 android/*.iml
 android/app/release

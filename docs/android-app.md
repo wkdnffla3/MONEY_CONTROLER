@@ -18,9 +18,9 @@
    - "Gradle wrapper가 없다"고 물으면 만들어 달라고(OK) 하면 돼요
 
 ### (Android Studio 없이) 명령줄로 빌드
-이 PC에는 Java 17·Android SDK·Gradle이 `%LOCALAPPDATA%\Android`에 설치돼 있어요(Android Studio 없이). PowerShell에서:
+이 PC에는 Java 17·Android SDK·Gradle이 `%USERPROFILE%\Android`에 설치돼 있어요(Android Studio 없이). PowerShell에서:
 ```powershell
-$env:JAVA_HOME = "$env:LOCALAPPDATA\Android\jdk17"; $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"; & .\android\gradlew.bat -p android testDebugUnitTest assembleDebug
+$env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USERPROFILE\Android\Sdk"; & .\android\gradlew.bat -p android testDebugUnitTest assembleDebug
 ```
 - 테스트용 APK: `android/app/build/outputs/apk/debug/app-debug.apk` (서명이 테스트용이라 휴대폰에 설치해 확인하는 용도. 앱 위에 주소창이 보여요)
 - `android/local.properties`(SDK 위치)는 PC마다 달라서 깃허브에 올리지 않아요. 없으면 Android Studio가 만들어 주거나, `sdk.dir=C\:\\Users\\나\\AppData\\Local\\Android\\Sdk` 한 줄로 직접 만들기
@@ -28,27 +28,51 @@ $env:JAVA_HOME = "$env:LOCALAPPDATA\Android\jdk17"; $env:ANDROID_HOME = "$env:LO
 ## 2. 앱 만들기 (APK)
 
 ### 서명 키 만들기 (처음 한 번)
-앱을 업데이트할 때도 **같은 키**가 있어야 해요. 키 파일과 비밀번호는 안전한 곳에 따로 보관하고 **깃허브에 올리지 마세요**(`.gitignore`에 `*.jks` 있음).
+앱을 업데이트할 때도 **같은 키**가 있어야 해요(키를 잃어버리면 앱을 지우고 새로 설치해야 함). 키 파일과 비밀번호는 안전한 곳에 따로 보관하고 **깃허브에 올리지 마세요**(`.gitignore`에 `*.jks`, `android/keystore.properties` 있음).
 
-1. 메뉴 **Build → Generate Signed App Bundle / APK… → APK**
-2. **Create new…** → 키 파일 위치(예: `C:\Users\나\ledger-release.jks`, 저장소 **밖**), 비밀번호, 이름 입력
-3. **release** 선택 → Create
-4. 만들어진 파일: `android/app/release/app-release.apk`
+1. PowerShell에서 키 만들기 (비밀번호·이름은 물어보는 대로 직접 입력, 키 파일은 저장소 **밖**에):
+   ```powershell
+   & "$env:USERPROFILE\Android\jdk17\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\ledger-release.jks" -alias ledger -keyalg RSA -keysize 2048 -validity 10000
+   ```
+   (Android Studio가 있으면 `jdk17` 대신 `$env:ProgramFiles\Android\Android Studio\jbr`)
+2. `android/keystore.properties` 파일을 만들어 아래 네 줄 (경로는 `/`로, 비밀번호는 내 것으로):
+   ```
+   storeFile=C:/Users/나/ledger-release.jks
+   storePassword=비밀번호
+   keyAlias=ledger
+   keyPassword=비밀번호
+   ```
+3. 이제 `gradlew assembleRelease`로 서명된 `android/app/build/outputs/apk/release/app-release.apk`가 만들어져요
+   - Android Studio 메뉴 **Build → Generate Signed App Bundle / APK…**로 만들어도 같은 키면 돼요
 
 ### 키 지문(SHA-256) 확인 → 웹앱에 등록 (주소창 없이 앱처럼 보이게)
 이 단계를 안 하면 앱 위쪽에 주소창이 보여요. 기능은 똑같이 동작해요.
 
 1. PowerShell에서 (경로·비밀번호는 내 것으로):
    ```powershell
-   & "$env:ProgramFiles\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore "C:\Users\나\ledger-release.jks"
+   & "$env:USERPROFILE\Android\jdk17\bin\keytool.exe" -list -v -keystore "$env:USERPROFILE\ledger-release.jks"
    ```
 2. 출력의 `SHA256:` 뒤 값(예: `AB:CD:…`)을 복사
 3. `android/assetlinks.template.json`을 `public/.well-known/assetlinks.json`으로 복사하고, `여기에_서명_키_SHA256_지문`을 그 값으로 바꾸기
 4. 커밋·배포 → 브라우저에서 https://moneyc-nine.vercel.app/.well-known/assetlinks.json 이 열리면 성공
 
+### GitHub 릴리스로 올리기 → 웹앱 메뉴에서 받기
+가족이 웹앱 **☰ 메뉴 → 📱 안드로이드 앱 받기**로 설치 파일을 받게 하는 방법이에요(안드로이드 휴대폰에서만 보이고, 앱 안에서 열었을 땐 숨김).
+
+1. 위의 서명 키·`keystore.properties` 준비, GitHub CLI 로그인(`gh auth status`)
+2. 저장소 폴더에서:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/release-android.ps1
+   ```
+   → 테스트·서명 빌드 후 태그 `android-v<versionName>` 릴리스에 `ledger.apk`를 올려요(설치 안내 포함)
+3. **처음 한 번** Vercel → Project → Settings → Environment Variables에 추가 후 다시 배포:
+   - `VITE_ANDROID_APK_URL` = `https://github.com/<계정>/<저장소>/releases/latest/download/ledger.apk`
+   - `latest` 주소라 새 릴리스를 올리면 링크를 고치지 않아도 새 파일이 받아져요
+4. 앱을 고쳐 다시 올릴 때: `android/app/build.gradle`의 `versionCode`(+1)·`versionName`을 올리고 2번 실행 (같은 버전이면 스크립트가 멈춤)
+
 ## 3. 휴대폰에 설치
 
-1. `app-release.apk`를 휴대폰으로 옮기기(카카오톡 나에게 보내기, 구글 드라이브 등)
+1. 웹앱 메뉴의 **📱 안드로이드 앱 받기**로 받거나, `app-release.apk`를 휴대폰으로 옮기기(카카오톡 나에게 보내기, 구글 드라이브 등)
 2. 휴대폰에서 파일 열기 → "출처를 알 수 없는 앱 설치"를 그 앱(파일 관리자 등)에 한 번 허용 → 설치
 3. 가계부 앱 실행 → **카드 알림 설정** 화면이 먼저 나와요
    1. **알림 접근 설정 열기** → 목록에서 "가계부" 켜기 → 경고 확인
