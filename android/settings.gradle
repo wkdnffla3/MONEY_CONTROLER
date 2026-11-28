@@ -1,0 +1,10 @@
+// 가계부 안드로이드 앱 (웹앱을 감싸는 TWA + 카드 알림 읽기)
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'LedgerAndroid'
+include ':app'

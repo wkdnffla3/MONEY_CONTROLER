@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">가계부</string>
+    <string name="setup_title">카드 알림 설정</string>
+    <string name="listener_label">가계부 카드 결제 알림</string>
+    <string name="channel_name">결제 기록 제안</string>
+    <string name="channel_desc">카드 결제 알림이 오면 가계부에 기록할지 물어봐요</string>
+    <string name="ask_title">가계부에 기록할까요?</string>
+    <string name="shortcut_setup">카드 알림 설정</string>
+</resources>

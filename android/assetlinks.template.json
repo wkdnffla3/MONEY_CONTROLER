@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.moneyc.ledger",
+      "sha256_cert_fingerprints": ["여기에_서명_키_SHA256_지문"]
+    }
+  }
+]
