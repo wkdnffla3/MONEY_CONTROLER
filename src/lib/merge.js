@@ -84,7 +84,7 @@ export function mergeMap(base, mine, theirs) {
 }
 
 const BY_KIND = {
-  favorites: mergeList, cards: mergeList, recurring: mergeList, members: mergeList,
+  favorites: mergeList, cards: mergeList, goals: mergeList, recurring: mergeList, members: mergeList,
   dismissedSubs: mergeSet, catBudgets: mergeMap,
 };
 export const canMerge = (kind) => !!BY_KIND[kind];

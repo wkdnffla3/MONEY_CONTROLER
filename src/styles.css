@@ -326,6 +326,13 @@ button.sync:hover{background:var(--surface-2);color:var(--ink)}
 .catbud .top .num{font-size:12.5px;color:var(--muted)}
 .catbud .top .num b{color:var(--ink)}
 .catbud .bar{margin:6px 0 4px;height:8px}
+.goal-rows{list-style:none;display:grid;gap:12px}
+.goal-rows .bar{margin:6px 0 4px;height:8px}
+.goal-rows li.done .bar > span,.goal-list li.done .bar > span{background:var(--income)}
+.goal-name{font-weight:600;color:var(--ink);font-size:14.5px}
+.goal-list .bar{margin:6px 0 4px;height:8px}
+.goal-add{display:flex;gap:6px;align-items:center;margin-top:8px}
+.goal-add .amount-input{flex:1;min-width:0}
 .bar.warn > span{background:var(--warn)}
 .catbud .foot{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
 .catbud li.warn .foot{color:var(--warn)}

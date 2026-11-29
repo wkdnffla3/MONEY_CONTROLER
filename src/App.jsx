@@ -13,6 +13,7 @@ import Header from './components/Header';
 import MonthBar from './components/MonthBar';
 import Summary from './components/Summary';
 import BudgetCard from './components/BudgetCard';
+import SavingsGoalsCard from './components/SavingsGoalsCard';
 import CategoryDonut from './components/CategoryDonut';
 import DailyChart from './components/DailyChart';
 import TxForm from './components/TxForm';
@@ -58,7 +59,7 @@ import ScreenBoundary from './components/ScreenBoundary';
 // 첫 화면에 필요 없는 화면들: 필요할 때 불러옴 (lib/lazyScreens.js)
 const {
   TxList, ReportPage, ShoppingPage, ShopItemForm, PurchaseConfirm, RecurringManager, CategoryEditor, ExportForm, BackupPanel, AccountPanel, PrivacyPolicy, CardManager,
-  AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen,
+  AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen, GoalManager,
 } = Lazy;
 
 // 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기 (홈 화면 바로가기·뒤로 가기와 맞물림)
@@ -617,6 +618,7 @@ export default function App() {
   // 반복 내역은 시트를 닫지 않고 바로바로 저장
   const saveCards = (list, msg) => notifySaved(ledger.saveSetting('cards', list), msg);
   const saveRecurring = withUndo('recurring');
+  const saveGoals = withUndo('goals');
   const saveCatBudgets = (value) => { closeSheet(); notifySaved(ledger.saveSetting('catBudgets', value), '카테고리별 예산을 저장했어요'); };
   const saveCategories = (cats, renames) => {
     // 상세 검색에서 고른 카테고리도 새 이름으로 (맞바꾸기도 한 번에)
@@ -825,6 +827,7 @@ export default function App() {
               <CategoryDonut expenses={expenses} total={totals.exp} />
               <CategoryBudgetCard catBudgets={ledger.catBudgets} monthTx={monthTx} onEdit={() => setSheet({ kind: 'catBudgets' })}
                 planned={isCurrentMonth(ym) ? upcomingThisMonth(ledger.recurring, new Date()).reduce((a, x) => ({ ...a, [x.rule.category]: (a[x.rule.category] || 0) + x.rule.amount }), {}) : {}} />
+              <SavingsGoalsCard goals={ledger.goals} txs={allTx} today={todayStr()} onManage={() => setSheet({ kind: 'goals' })} />
               <DailyChart list={viewTx} ym={ym} half />
               <MonthCompare allTx={whoTx} ym={ym} label={whoLabel} cmp={monthCmp} />
               <CardBills allTx={allTx} cards={ledger.cards} thisMonth={ledger.thisMonth} onManage={() => setSheet({ kind: 'cards' })} />
@@ -971,6 +974,11 @@ export default function App() {
         <Sheet title="알림" onClose={closeSheet}>
           <NotificationSettings uid={uid} ledgerId={ledgerId} prefs={notifier.prefs} onPrefs={notifier.setPrefs}
             onPushChange={notifier.refreshPush} onToast={show} />
+        </Sheet>
+      )}
+      {sheet?.kind === 'goals' && (
+        <Sheet title="저축 목표" onClose={closeSheet} guard>
+          <GoalManager goals={ledger.goals} txs={allTx} tags={tagList} onSave={saveGoals} />
         </Sheet>
       )}
       {sheet?.kind === 'cards' && (

@@ -423,6 +423,8 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 > 11월 13일 이전 기록은 DB 업데이트 파일과 개발 대화를 바탕으로 나중에 정리한 거라, 날짜는 대략이에요.
 
 ### 2026-11-29
+- **추가** 저축 목표: 가계부 화면의 "저축 목표" 카드에서 "여행 200만 원"처럼 목표를 만들면 모은 돈·남은 돈·진행률, 목표 달까지 매달 모을 금액을 보여 줌. 지출 카테고리(예: 저축)나 태그를 연결하면 그렇게 기록한 지출이 자동으로 더해지고, 따로 모은 돈은 "모은 돈 더하기"로 넣음. 최대 20개, 공유 가계부는 함께 봄
+- **변경** 개인정보 처리방침: 가계부에 입력한 내용에 저축 목표 추가
 - **추가** 예산 초과 알림: 이번 달 예산이나 카테고리별 예산의 80%·100%를 처음 넘으면 알림 (앱을 보고 있으면 화면 위, 닫아 두면 웹 푸시. 내가 입력해서 넘어도 알림, 지난달 내역은 알리지 않음)
 - **추가** 카드 결제일 알림: 결제일 2일 전 오전 9시에 "신한 결제일이 2일 뒤예요 · 12월 14일 청구 예정 345,000원" 웹 푸시, 앱을 열면 결제일까지 화면 위에도 한 번
 - **추가** 🔔 알림 설정에 "예산 초과"·"카드 결제일" 켜기·끄기 (기본 켜짐)
@@ -433,7 +435,7 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 - **추가** 안드로이드 앱 정식 서명·GitHub 릴리스 올리기 스크립트(`scripts/release-android.ps1`), 안내 문서 갱신
 - **변경** 개인정보 처리방침: 앱 받기를 누르면 GitHub에 접속 기록이 남는 점 추가 (시행일 2026-11-29)
 - **추가** 안드로이드 앱 정식 서명 키 등록(`public/.well-known/assetlinks.json`) → 정식 서명 앱은 위쪽 주소창 없이 앱처럼 보임
-- **할 일** (예산·카드 알림) push-notify 함수 재배포(`supabase functions deploy push-notify --no-verify-jwt`), SQL Editor에서 `supabase/018_card_due_schedule.sql` 실행(009를 먼저 실행해 둔 경우, 바꿀 값 없음) · (안드로이드 앱 받기) `scripts/release-android.ps1`로 릴리스 올리기 → Vercel 환경 변수 `VITE_ANDROID_APK_URL`(예: `https://github.com/<계정>/<저장소>/releases/latest/download/ledger.apk`) 추가 후 다시 배포 (`docs/android-app.md` 2단계)
+- **할 일** (저축 목표) SQL Editor에서 `supabase/019_savings_goals.sql` 실행(017 다음, 실행 전에 만든 목표는 기기에 보관했다가 자동으로 올라감) · (예산·카드 알림) push-notify 함수 재배포(`supabase functions deploy push-notify --no-verify-jwt`), SQL Editor에서 `supabase/018_card_due_schedule.sql` 실행(009를 먼저 실행해 둔 경우, 바꿀 값 없음) · (안드로이드 앱 받기) `scripts/release-android.ps1`로 릴리스 올리기 → Vercel 환경 변수 `VITE_ANDROID_APK_URL`(예: `https://github.com/<계정>/<저장소>/releases/latest/download/ledger.apk`) 추가 후 다시 배포 (`docs/android-app.md` 2단계)
 
 ### 2026-11-28
 - **추가** 안드로이드 앱(`android/`, 안내 `docs/android-app.md`): 지금 웹앱을 앱으로 감싸고, 카드 앱·문자의 결제 알림이 오면 "가계부에 기록할까요?" 알림 → 누르면 채워진 입력 창이 열림(저장은 직접). 알림 내용은 휴대폰 안에서만 처리. 아이폰은 지원 안 함

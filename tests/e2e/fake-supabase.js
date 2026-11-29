@@ -24,9 +24,12 @@ const NEW6={tx:['tags','card_id','inst_months'], st:['cards']};
 // 5 = 007 전(006까지 적용): device_id 칸, push_subscriptions 테이블 없음 / 6 = 008 전: favorites 칸·공유 함수 없음
 // 017(버전): sessionStorage '__no017' 이거나 옛 단계면 version·ver 칸 없음
 const NO17=()=>LV()>0||!!sessionStorage.getItem('__no017');
-const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } return m; };
+const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
 const VER_T=['transactions','shopping_items'];
-const SET_COLS=['budget','members','recurring','categories','cat_budgets','cards','favorites','dismissed_subs'];
+// 019(저축 목표): sessionStorage '__no019' 이거나 옛 단계면 goals 칸 없음, save_setting 도 goals 를 모름
+const NO19=()=>LV()>0||!!sessionStorage.getItem('__no019');
+const SET_COLS0=['budget','members','recurring','categories','cat_budgets','cards','favorites','dismissed_subs','goals'];
+const SET_COLS=SET_COLS0;
 const content=(r)=>{ const o={...r}; delete o.version; delete o.device_id; return JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]])); };
 // 내용이 바뀌면 version +1 (017 흉내). 설정은 바뀐 칸만 ver +1
 const bump=(table,before,after)=>{ if(NO17()) return after;
@@ -90,9 +93,9 @@ const noFn=(fn)=>({data:null,error:{code:'PGRST202',message:`Could not find the 
 const RPC={
   // 017 설정 한 칸 저장 (버전 확인)
   save_setting(db,{p_col,p_value,p_base}){ if(NO17()) return noFn('save_setting');
-    if(!SET_COLS.includes(p_col)) return {data:null,error:{code:'22023',message:'bad_column'}};
+    if(!SET_COLS.includes(p_col) || (p_col==='goals' && NO19())) return {data:null,error:{code:'22023',message:'bad_column'}};
     const lid=ledgerOf(db,UID()); let st=db.settings.find(x=>rowLedger(x)===lid);
-    if(!st){ st={user_id:lid,budget:0,members:[],recurring:[],categories:null,cat_budgets:{},cards:[],favorites:[],dismissed_subs:[],ver:{}}; db.settings.push(st); }
+    if(!st){ st={user_id:lid,budget:0,members:[],recurring:[],categories:null,cat_budgets:{},cards:[],favorites:[],dismissed_subs:[],goals:[],ver:{}}; db.settings.push(st); }
     const cur=(st.ver||{})[p_col]||0; db.saveSettingCalls=(db.saveSettingCalls||0)+1;
     if(p_base!=null && cur!==p_base) return {data:null,error:{code:'LV409',message:'version_conflict',details:String(cur)}};
     if(sessionStorage.getItem('__no015') && p_col==='recurring' && Array.isArray(p_value) && p_value.length>50) return {data:null,error:{code:'23514',message:'new row for relation "settings" violates check constraint "settings_recurring_valid"'}};

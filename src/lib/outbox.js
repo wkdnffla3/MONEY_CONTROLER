@@ -150,6 +150,20 @@ export function isValidFavorites(list) {
   return true;
 }
 
+/** 저축 목표: 최대 20개 { id, name(1~20자), target(1원~), base(0원~), since(날짜), cat?, tag?, due?(YYYY-MM) } */
+export function isValidGoals(list) {
+  if (!Array.isArray(list) || list.length > 20) return false;
+  const ids = new Set();
+  for (const g of list) {
+    if (!g || typeof g !== 'object' || !isStr(g.id, 40) || ids.has(g.id)) return false;
+    if (!isStr(g.name, 20) || !g.name.trim() || !isAmount(g.target, 1) || !isAmount(g.base ?? 0, 0) || !isDateStr(g.since)) return false;
+    if (!(g.cat == null || isStr(g.cat, 20)) || !(g.tag == null || isStr(g.tag, MAX_TAG_LEN))) return false;
+    if (!(g.due == null || (typeof g.due === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(g.due)))) return false;
+    ids.add(g.id);
+  }
+  return true;
+}
+
 /**
  * 설정형 작업 종류 → 검사 함수, DB 칸 이름, 기본값.
  * 내역 ID가 없고, 같은 종류끼리는 마지막 것만 남게 합쳐짐.
@@ -163,6 +177,7 @@ export const SETTINGS = {
   cards:      { column: 'cards',       valid: isValidCards,           empty: [] },
   favorites:  { column: 'favorites',   valid: isValidFavorites,       empty: [] },
   dismissedSubs: { column: 'dismissed_subs', valid: (v) => Array.isArray(v) && v.length <= 100 && v.every((x) => isStr(x, 80)), empty: [] },
+  goals:      { column: 'goals',       valid: isValidGoals,           empty: [] }, // 019
 };
 const isSetting = (kind) => Object.prototype.hasOwnProperty.call(SETTINGS, kind);
 const cleanSetting = (kind, v) => (SETTINGS[kind].valid(v) ? v : SETTINGS[kind].empty);

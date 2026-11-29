@@ -22,6 +22,7 @@ const loaders = {
   ActivityLog: () => import('../components/ActivityLog'),
   MembersForm: () => import('../components/MembersForm'),
   BudgetForm: () => import('../components/BudgetForm'),
+  GoalManager: () => import('../components/GoalManager'),
   AuthScreen: () => import('../components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
   NewPasswordScreen: () => import('../components/AuthScreen').then((m) => ({ default: m.NewPasswordScreen })),
 };
