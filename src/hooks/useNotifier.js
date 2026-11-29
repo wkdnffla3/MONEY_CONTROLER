@@ -44,11 +44,10 @@ export function useNotifier(uid, members) {
 
   useEffect(() => () => { for (const t of timers.current.values()) clearTimeout(t); }, []);
 
-  const notify = useCallback((event) => {
+  // 이미 만든 알림 내용(예산 초과·카드 결제일 등)을 띄움. 그 종류를 껐으면 안 띄움
+  const showNote = useCallback((n) => {
     const p = prefsRef.current;
-    if (!p) return;
-    const n = buildNotification({ ...event, members: membersRef.current });
-    if (!n || p[n.kind] === false) return;
+    if (!p || !n || p[n.kind] === false) return;
 
     if (typeof document !== 'undefined' && document.hidden) {
       // 화면 숨김: 시스템 알림 (방해 금지 시간·웹 푸시 켜짐이면 생략)
@@ -66,5 +65,10 @@ export function useNotifier(uid, members) {
     timers.current.set(id, setTimeout(() => dismiss(id), SHOW_MS));
   }, [dismiss]);
 
-  return { banners, dismiss, notify, prefs, setPrefs: setPrefsState, refreshPush };
+  // 실시간으로 들어온 다른 기기의 새 줄 → 알림 내용을 만들어 띄움
+  const notify = useCallback((event) => {
+    showNote(buildNotification({ ...event, members: membersRef.current }));
+  }, [showNote]);
+
+  return { banners, dismiss, notify, showNote, prefs, setPrefs: setPrefsState, refreshPush };
 }

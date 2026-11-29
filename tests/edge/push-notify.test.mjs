@@ -148,4 +148,58 @@ assert.ok(sent.some((x) => x.endpoint.startsWith('https://web.push.apple.com/'))
 assert.ok(!db.push_subscriptions.some((x) => x.id.startsWith('evil')));
 assert.equal(r.body.removed, 4);
 console.log('ok 9. 푸시 서비스가 아닌 주소는 보내지 않고 삭제 →', JSON.stringify(r.body));
-console.log('edge function tests: all passed');
+{
+  // 예산 초과: 이번 달 예산(전체·카테고리별)의 80%·100%를 이 지출로 처음 넘길 때만, 그 알림을 켠 기기 모두(입력한 기기 포함)
+  const { addDays, addMonths } = await import('../../supabase/functions/_shared/alerts.js');
+  const kstNow = new Date(Date.now() + 9 * 3600e3);
+  const todayK = kstNow.toISOString().slice(0, 10);
+  const L3 = 'ledger-budget';
+  db.settings.push({ user_id: L3, budget: 100000, cat_budgets: { '식비': 30000 } });
+  db.push_subscriptions.push(sub('b1', L3, 'bdev1'), sub('b2', L3, 'bdev2', { budget: false }));
+  db.transactions.push({ id: 'bx0', user_id: L3, type: 'expense', amount: 70000, category: '교통', date: todayK });
+  const insert = async (row) => { const full = { user_id: L3, device_id: 'bdev1', ...row }; db.transactions.push(full); sent.length = 0; return call({ type: 'INSERT', table: 'transactions', record: full }); };
+  let rb = await insert({ id: 'bx1', type: 'expense', amount: 15000, category: '식비', date: todayK });
+  assert.equal(rb.body.budget.alerts, 1, JSON.stringify(rb.body));
+  const bn = sent.find((x) => /예산/.test(x.msg.title));
+  assert.equal(bn.msg.title, '이번 달 예산의 80%를 썼어요');
+  assert.equal(bn.msg.body, '지출 85,000원 / 예산 100,000원 · 남은 돈 15,000원');
+  assert.ok(sent.filter((x) => /예산/.test(x.msg.title)).every((x) => x.endpoint.endsWith('/b1')), '알림 끈 b2 제외, 입력한 기기 b1 은 받음');
+  rb = await insert({ id: 'bx2', type: 'expense', amount: 20000, category: '식비', date: todayK });
+  assert.equal(rb.body.budget.alerts, 2); // 전체 100%, 식비 100%(80%는 건너뜀)
+  const titles = sent.filter((x) => /예산/.test(x.msg.title)).map((x) => x.msg.title).sort();
+  assert.deepEqual(titles, ['식비 예산을 넘었어요', '이번 달 예산을 넘었어요']);
+  assert.notEqual(sent[0].opts.topic, sent[1].opts.topic);
+  rb = await insert({ id: 'bx3', type: 'expense', amount: 1000, category: '식비', date: todayK });
+  assert.equal(rb.body.budget.alerts, 0); // 이미 넘은 단계는 다시 안 보냄
+  rb = await insert({ id: 'bx4', type: 'income', amount: 500000, category: '월급', date: todayK });
+  assert.equal(rb.body.budget, undefined);
+  rb = await insert({ id: 'bx5', type: 'expense', amount: 900000, category: '식비', date: addMonths(todayK.slice(0, 7), -1) + '-10' });
+  assert.equal(rb.body.budget, undefined); // 지난달 내역은 알리지 않음
+  console.log('ok 10. 예산 초과: 80%·100% 처음 넘을 때만, 끈 기기 제외, 수입·지난달 제외');
+
+  // 카드 결제일: 매일 호출 → 결제일이 정확히 2일 남은 청구만 (할부 몫 포함), 알림 끈 기기 제외
+  const L4 = 'ledger-card';
+  const target = addDays(todayK, 2), ym = target.slice(0, 7);
+  const tomorrow = addDays(todayK, 1);
+  db.settings.push({ user_id: L4, cards: [
+    { id: 'k1', name: '신한', payDay: Number(target.slice(8)), closeDay: 31, color: 0 },
+    { id: 'k2', name: '국민', payDay: Number(tomorrow.slice(8)), closeDay: 31, color: 1 },
+  ] });
+  db.push_subscriptions.push(sub('c1', L4, 'cdev1'), sub('c2', L4, 'cdev2', { cardDue: false }));
+  db.transactions.push(
+    { id: 'cx1', user_id: L4, type: 'expense', amount: 50000, date: addMonths(ym, -1) + '-05', card_id: 'k1', inst_months: 1 },
+    { id: 'cx2', user_id: L4, type: 'expense', amount: 30000, date: addMonths(ym, -2) + '-05', card_id: 'k1', inst_months: 3 },
+    { id: 'cx3', user_id: L4, type: 'expense', amount: 7000, date: addMonths(tomorrow.slice(0, 7), -1) + '-05', card_id: 'k2', inst_months: 1 },
+    { id: 'cx4', user_id: L4, type: 'expense', amount: 99000, date: addMonths(ym, -1) + '-06', card_id: null, inst_months: 1 },
+  );
+  sent.length = 0;
+  const rc = await call({ type: 'CARD_DUE' });
+  assert.equal(rc.status, 200);
+  const cn = sent.filter((x) => x.msg.tag.startsWith('card-'));
+  assert.equal(cn.length, 1, JSON.stringify(rc.body));
+  assert.ok(cn[0].endpoint.endsWith('/c1'));
+  assert.equal(cn[0].msg.title, '신한 결제일이 2일 뒤예요');
+  const [, tm, td] = target.split('-').map(Number);
+  assert.equal(cn[0].msg.body, `${tm}월 ${td}일 청구 예정 60,000원 (2건)`); // 50,000 + 할부 2회차 10,000
+  console.log('ok 11. 카드 결제일: 2일 전 청구만, 할부 몫 포함, 끈 기기 제외 →', JSON.stringify(rc.body));
+}console.log('edge function tests: all passed');

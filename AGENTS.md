@@ -19,7 +19,7 @@ npm install          # 의존성
 npm run dev          # 개발 서버 (서비스워커 꺼짐)
 npm run build        # 배포용 빌드 → dist/
 npm test             # 단위 테스트 (tests/unit, node만으로 실행)
-npm run test:edge    # push-notify Edge Function (가짜 web-push·DB)
+npm run test:edge    # push-notify·pay-save Edge Function (가짜 web-push·DB)
 npm run test:e2e     # 브라우저 테스트 (가짜 Supabase + Playwright 크로미움, 처음 한 번 npm run test:e2e:setup)
 npm run test:sql     # SQL·RLS 테스트 (로컬 Postgres 16 + psql 필요)
 npm run test:all     # 위 전부
@@ -45,10 +45,13 @@ src/
 public/sw.js             서비스워커: 화면 network-first, 빌드 파일 cache-first(설치 때 나뉜 화면 파일까지 import를 따라가 모두 저장), push / notificationclick
 src/lib/lazyScreens.js   첫 화면에 필요 없는 화면 목록(React.lazy) + 한가할 때 미리 받기
 src/components/ScreenBoundary.jsx  나뉜 화면 불러오는 중 표시 / 실패 시 "새 버전·새로고침" 안내
-supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017 내용 포함)
+supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019, 020 내용 포함 · 009·018 예약은 따로)
 supabase/00N_*.sql       기존 DB용 업데이트 (번호 순서대로, 여러 번 실행해도 안전하게 작성)
 supabase/functions/push-notify/index.ts   웹 푸시 발송 Edge Function (Deno)
+supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 저장 Edge Function (연결 키 x-pay-token, --no-verify-jwt)
+supabase/functions/_shared/payText.js     결제 문자 읽기 — src/lib/payText.js 가 다시 내보냄 (앱·pay-save 공용). 기본 카테고리는 _shared/defaultCategories.js
 supabase/functions/_shared/notifyMessage.js  알림·리포트 문구 — 앱과 함수가 같은 파일을 import
+supabase/functions/_shared/alerts.js  예산 초과·카드 결제일 계산과 문구 + 카드 청구 기본 계산(src/lib/cards.js가 다시 내보냄) — 앱과 함수 공용
 android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 알림 읽기). 안내: docs/android-app.md
 ```
 
@@ -93,6 +96,8 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 알림 방법 1 | 앱 안 알림: 실시간 INSERT 중 다른 기기에서 온 것만 배너. 내 기기 판별 = `device_id` 칸(007) + 최근 저장 ID 기록(007 전 대비) |
 | 알림 방법 2 | 웹 푸시: DB 웹훅(transactions, shopping_items, tx_comments의 INSERT) → `push-notify` → 같은 가계부의 다른 기기. 함수는 `--no-verify-jwt`로 배포하고 `x-webhook-secret` 헤더로 확인. 404/410 구독은 삭제. 앱이 보이는 상태면 서비스워커가 시스템 알림을 생략 |
 | 알림 설정 | 기기마다 저장 + 푸시 구독의 `prefs`. 종류별 끄기, 방해 금지 시간(푸시·시스템 알림만, 배너는 보임) |
+| 예산 초과 알림 | `_shared/alerts.js`: 이번 달(전체 `budget`·카테고리별 `cat_budgets`) 지출이 80%·100%(`BUDGET_LEVELS`)를 넘으면. 서버: 내역 INSERT 웹훅에서 `budgetCrossings`(이 지출을 빼면 안 넘고 더하면 넘음 → 상태 저장 없음), 반복(rec-)·장보기(shop-)도 포함, 복원 줄(device_id null) 제외, 그 달이 기기 `prefs.tz` 기준 이번 달인 기기에만, 입력한 기기 포함(앱이 보이면 sw가 생략). 앱: `lib/alertSeen.js` `pendingAlerts`가 데이터 준비(`ledger.status` ok) 뒤 처음 넘은 단계만 `notifier.showNote`, 보여 준 태그는 localStorage `ledger.alertSeen.<가계부ID>`(100%면 80%도 기억). 태그 `budget-<YYYY-MM>-<total|cat:이름>-<단계>`. 수정·삭제는 다시 계산 안 함 |
+| 카드 결제일 알림 (018) | 서버: pg_cron 매일 UTC 0시 `{ type: 'CARD_DUE' }` → `sendCardDue`: 알림 켠 기기의 가계부·시간대별로 `cardDueToday`(결제일이 정확히 `CARD_DUE_DAYS`=2일 뒤) 청구액(할부 몫 포함, `inst_months`, 40개월 전까지 조회) > 0이면 푸시. 앱: 열 때 `upcomingCardBills`(오늘~2일 안)를 청구마다 한 번 배너. 태그 `card-<카드ID>-<YYYY-MM>` |
 | 주간·월간 리포트 (009) | pg_cron이 UTC 0시(= 한국 9시)에 함수 호출. 주간 = 지난주 월~일, 월간 = 지난달. 기간은 기기(구독)마다 `prefs.tz` 기준(`sendReports`가 가계부·시간대별로 묶어 계산, 내역은 가계부당 한 번 조회). 그 기간 내역 없으면 안 보냄 |
 | 변경 기록 (010) | DB 트리거가 기록(앱에서 수정·삭제 불가), 90일 보관. 같은 내용 재저장은 기록 안 함. 되살리기 = 같은 ID로 upsert. 장바구니 담기·빼기는 화면에서 숨김 |
 | 내역 댓글 (010) | 온라인 전용, 보낼 목록을 거치지 않음. 내 댓글만 삭제, 수정 없음. 내역을 지워도 댓글은 남아서 되살리면 다시 붙음. 푸시는 쓴 사람 계정의 모든 기기 제외 |
@@ -108,6 +113,8 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 화면 테마 | `lib/theme.js`: 기기별 localStorage `ledger.theme`(system·light·dark, 서버에 안 보냄, 잘못된 값은 system). `main.jsx`가 첫 그리기 전에 `<html data-theme>` 적용 + 다른 탭 변경 따라감. CSS는 어두운 색 변수를 `@media (prefers-color-scheme: dark) :root:not([data-theme="light"])`와 `:root[data-theme="dark"]` 두 곳에 같은 값으로 둠(바꿀 때 둘 다). 강조색 위 글자는 `--on-accent`. 설정 메뉴 맨 위 `.theme-row` |
 | 말일 결제 밀림 | `findMonthEndSlips`(lib/subscriptions): 진행 중·결제일 28일 이후(`SLIP_MIN_DAY`)·전달 몫 자동 기록됨(`last` ≥ 전달)인 반복 내역과 같은 구독(`sameSubscription`: 메모 같음, 메모 없으면 카테고리 같고 금액 10% 이내)을 이번 달·지난달 1~3일(`SLIP_MAX_DAY`)에 직접 입력(rec-·shop- 아님)했으면 → App이 서버에서 받은 뒤 `pauseForSlip`(active=false, `pausedReason:slip`, `slipTx`=그 내역)으로 저장 + 알림("반복 내역 보기"). 반복 내역 화면에 이유 표시. `resumeRule`은 이유만 지우고 `slipTx`는 남겨 같은 결제로 다시 멈추지 않음, 수정 화면도 둘 다 유지 |
 | 결제 문자로 입력 | `lib/payText.js` `parsePayText`: 카드 승인 문자·알림 글에서 금액(누적·잔액 제외)·날짜(연도 없으면 오늘 기준, 31일 넘게 미래면 작년)·할부·가맹점(시각 뒤 글자 또는 첫 글자 줄)·카드 이름·취소 여부를 읽음. `matchCard`로 등록 카드와 맞추고 `categoryByMemo`(FormData `categoryFor`)로 같은 가맹점에 예전에 쓴 카테고리. **저장은 사람이 직접**(자동 저장 안 함). 입구 ① 새 내역 창 "📋 결제 문자 붙여넣기"(클립보드, 못 읽으면 붙여 넣는 칸) ② 안드로이드 설치 앱 "공유 → 가계부": manifest `share_target`(POST `/share-target`) → sw.js가 글을 캐시 `ledger-share`의 `/__shared-text`에 넣고 `/?share=1`로 리다이렉트 → App이 `takeSharedText`로 읽고 바로 지움. 서버로 보내지 않음. 취소 문자·금액 없는 글은 채우지 않고 안내  ③ 안드로이드 앱(`android/`): `PayNotificationListener`가 결제처럼 보이는 알림(`PayDetector`)만 골라 "기록할까요?" 알림 → `https://주소/#pay=<글>`로 웹앱을 엶 → App `payFromHash`(hashchange도). # 뒤는 서버로 안 감. 알림의 "바로 기록" 버튼(사람이 누름) = `OpenPayActivity`(알림 지움) → `#paysave=<글>` → App `savePayText`: 기기 캐시·서버 데이터가 준비된 뒤(`ledger.status` ok/error) `payTxData`(예전 카테고리 → 없으면 첫 지출 카테고리, 등록 카드·할부, 이 기기 사람)로 바로 저장 + 되돌리기, ID는 `payTxId(글)` = `pay-`+해시 → 같은 알림 두 번이면 수정 창. 취소·금액 없음은 저장 안 하고 `openFromPayText` 안내 |
+| 저축 목표 (019) | 설정 `goals`(최대 20개, 공유 가계부 공용) `{ id, name(20자), target, base(이미 모은 돈·직접 더한 돈), since, cat?, tag?, due?(YYYY-MM) }`, 검사 `isValidGoals`(outbox). 모은 돈 = `base` + `since` 이후 지출 중 `cat` 카테고리 또는 `tag` 태그(`lib/goals.js` `goalProgress`, 매달 모을 돈 = 남은 돈 ÷ 목표 달까지 남은 달(이번 달 포함)). 가계부 화면 `SavingsGoalsCard`(진행 중·목표 달 가까운 순 3개) → 시트 `GoalManager`(lazy, "모은 돈 더하기" = `base` 증가, 삭제 되돌리기 `withUndo`). 카테고리 이름 변경 시 `cat`도 바꿈. 019 전 DB면 `goals` 작업을 보관하고 019 안내(칸 없음 오류 또는 `save_setting`의 22023) |
+| 카드 알림 자동 저장 (020) | 안드로이드 앱이 무작위 연결 키(64자 16진수, `PayLink.newToken`)를 만들어 웹앱을 `#paylink=<키>`로 엶 → App이 키를 주소에서 지우고 시트 `PayDevices`(lazy) 확인 양식(기기 이름·누가) → `create_pay_device`(서버엔 sha256 해시만, 계정당 5대) → 앱이 `ping`으로 확인하면 연결 완료. 결제 알림 → `AutoSaver` → Edge Function `pay-save`(`x-pay-token`, `pay_device_auth`는 service_role 전용·하루 200건, 가계부는 그때 계정의 지금 가계부) → `_shared/payText.js`로 읽고 `payTxId`(웹앱 "바로 기록"과 같은 ID)로 insert, `device_id`=`pay:<기기ID>`, 예전 카테고리·카드·기기의 사람. `exists`면 조용히, `skip`(취소·금액 없음)·429·오류면 "기록할까요?"로, 401이면 연결 지우고 안내, 인터넷 없음은 보관 후 `PayJobService`. 되돌리기 = `undo`(그 기기 `device_id`인 줄만 → 웹앱에서 고친 내역은 안 지움). 서버 함수 주소는 웹앱 빌드가 만드는 `/ledger-config.json`(`vite.config.js`, 공개 `VITE_SUPABASE_URL`만). 변경 기록의 actor 없음 + `pay-` = "카드 알림 자동 저장". 020은 선택(schemaNeed 대상 아님, `PayDevices`가 안내) |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
 ### 4.4 전체 백업·복원
@@ -136,6 +143,9 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 007_notifications | `device_id`, `push_subscriptions` | 006 |
 | 008_sharing_favorites | 공유(참여자·초대·RLS 변경·함수), `favorites`, 푸시 구독 `account_id` | 007 |
 | 009_report_schedule | 리포트 예약 (선택, 프로젝트ID·비밀 값을 채워서 실행) | 008, 함수 배포 |
+| 020_pay_devices | 카드 알림 자동 저장 연결 기기 `pay_devices`(앱 직접 접근 금지, 키는 해시만) + `create_pay_device`·`list_pay_devices`·`delete_pay_device`(authenticated) · `pay_device_auth`(service_role 전용, 하루 한도) | 008 |
+| 019_savings_goals | 저축 목표 `settings.goals`(배열 20개, 16KB) + 017의 `bump_settings_ver`·`save_setting` 칸 목록에 `goals` 추가 | 017 |
+| 018_card_due_schedule | 카드 결제일 알림 예약 (선택) `send_card_due_push()` + cron `ledger-card-due` 매일 UTC 0시. 009의 Vault 값(`push_notify_url`·`push_webhook_secret`)을 씀, 없으면 안내 오류. 009처럼 schema.sql 에는 넣지 않음, 앱은 이 파일 없이도 동작(schemaNeed 대상 아님) | 009, 함수 재배포 |
 | 010_history_comments | `activity_log` 트리거, `tx_comments`, `dismissed_subs` | 008 |
 | 011_memo_200 | 메모 200자, 반복·즐겨찾기 설정 크기 한도 상향 (예전 설치마다 다른 제약 이름을 정의로 찾아 교체) | 008 |
 | 017_versions | 동시에 고칠 때 덮어쓰기 방지. `transactions`·`shopping_items.version`(트리거 `bump_version`: 내용이 바뀔 때만 +1, 앱이 못 바꿈, `rename_category` 안의 카테고리만 변경은 그대로), `settings.ver` 칸별 버전(트리거 `bump_settings_ver`), `save_setting(col, value, base)`(security invoker, 다르면 `LV409 version_conflict`). `log_activity`는 `version` 제외. 앱: 작업에 `base`(본 버전, `withBase`) → 내역·물품은 `insert`(base null)/`update…eq(version)`/`delete…eq(version)`, 설정은 `save_setting`. 0줄·23505·LV409면 서버 줄을 다시 읽어 내용이 같으면 성공(응답 유실), 다르면 충돌 → 작업을 빼고 다시 불러온 뒤 `onConflict`(App 알림 "내 것으로 저장"·"다시 살리기"·"그래도 지우기" → `retryConflict`). 자동 작업(반복 내역 기록)은 `soft`로 조용히 뺌. 설정 칸 충돌은 `op.prev`(바꾸기 전 본 값)로 3방향 자동 합치기(`lib/merge.js`: id 목록은 항목·칸별, 문자열 목록은 집합, 객체는 키별) 후 성공하면 합친 값을 다시 `save_setting`. 버전 표는 서버 상태 `_ver`(캐시에도 보관). 017 전이면 예전처럼 upsert | 016 |
@@ -154,7 +164,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 - `tests/unit`: 순수 함수.
 - `tests/edge`: Edge Function을 esbuild로 묶어 Node에서 가짜 web-push·DB로 실행.
 - `tests/e2e`: `src/`를 esbuild로 묶되 `@supabase/supabase-js`만 `fake-supabase.js`로 바꾼 앱을 Playwright(크로미움)로 조작. 화면 구성, 메모·링크·자정, 오프라인·재전송·중복 방지, 카테고리 이름 변경, 011 전 DB 보관, 공유 참여, 댓글, 변경 기록·되살리기, 서비스 워커 오프라인.
-- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약.
+- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020).
 - 바꿀 때 같이 고칠 것: 새 DB 칸·테이블 → `fake-supabase.js`의 `MISSING`/`tableMissing`와 SQL 테스트. 화면 문구·클래스 이름 → e2e 선택자. 새 마이그레이션 → `run.mjs`의 `SUITES`.
 - **아직 실제 Supabase 클라우드 위에서의 통합 점검은 자동화하지 않았다.** 크게 바꾼 뒤에는 `docs/integration-checklist.md`(계정 두 개·기기 두 대로 공유·댓글·푸시·오프라인 입력 등)를 직접 확인하길 권한다. 새 기능을 만들면 이 체크리스트에도 확인 항목을 추가한다.
 
@@ -164,7 +174,7 @@ Supabase(PostgREST)는 한 번에 최대 1,000줄만 돌려주고 오류를 내�
 
 ## 카테고리 이름을 저장하는 곳 (이름 변경 시 함께 바꿔야 함)
 
-내역(`renameCat` → 서버 일괄), 반복 내역, 카테고리별 예산, 즐겨찾기, 장보기 물품, 아직 못 보낸 내역(새 이름으로 고쳐 이름 변경 작업 **뒤로** 옮김 — 앞에 두면 맞바꾸기 때 다시 바뀜). 카테고리 이름을 저장하는 새 기능을 만들면 `useLedger.saveCategories`에 추가한다.
+내역(`renameCat` → 서버 일괄), 반복 내역, 카테고리별 예산, 즐겨찾기, 저축 목표(`cat`), 장보기 물품, 아직 못 보낸 내역(새 이름으로 고쳐 이름 변경 작업 **뒤로** 옮김 — 앞에 두면 맞바꾸기 때 다시 바뀜). 카테고리 이름을 저장하는 새 기능을 만들면 `useLedger.saveCategories`에 추가한다.
 
 ## 개인정보 처리방침 (필수)
 
@@ -187,7 +197,7 @@ Supabase(PostgREST)는 한 번에 최대 1,000줄만 돌려주고 오류를 내�
 
 ## 9. 다음 후보 (사용자와 논의된 것)
 
-정산하기, 예산 초과 알림, 카드 결제일 알림, 장보기 리마인더, 연말정산 도우미, CSV 가져오기, 저축 목표, 앱 잠금(PIN), 실제 Supabase 통합 점검.
+정산하기, 장보기 리마인더, 연말정산 도우미, CSV 가져오기, 앱 잠금(PIN), 실제 Supabase 통합 점검.
 
 ## 2026-11-24 추가
 - `hooks/useAppUpdate.js`: 서버 `/`(index.html)를 `x-update-check` 헤더로 받아 메인 빌드 파일(`/assets/...`) 이름을 지금 문서와 비교 → 다르면 `.update-bar`. 화면 복귀(5분 간격 제한)·30분마다·시작 1분 뒤. 개발 서버(빌드 파일 없음)에선 꺼짐

@@ -1,7 +1,7 @@
 // 알림 문구 만들기 — 앱(앱 안 알림)과 Edge Function(웹 푸시)이 같은 파일을 씀.
 // 브라우저와 Deno 둘 다에서 돌아가도록 외부 라이브러리 없이 작성.
 
-export const NOTIFY_KINDS = ['tx', 'shop', 'purchase', 'comment', 'weekly', 'monthly'];
+export const NOTIFY_KINDS = ['tx', 'shop', 'purchase', 'comment', 'weekly', 'monthly', 'budget', 'cardDue'];
 
 export const DEFAULT_PREFS = Object.freeze({
   inapp: true,        // 앱이 열려 있을 때 화면 위 알림
@@ -11,6 +11,8 @@ export const DEFAULT_PREFS = Object.freeze({
   comment: true,      // 내역 댓글
   weekly: true,       // 주간 리포트 (월요일 오전 9시, 웹 푸시)
   monthly: true,      // 월간 리포트 (매월 1일 오전 9시, 웹 푸시)
+  budget: true,       // 예산 80%·100% 넘음 (이번 달 예산·카테고리별 예산)
+  cardDue: true,      // 카드 결제일 2일 전 (오전 9시 웹 푸시 + 앱을 열면 화면 위)
   quiet: false,       // 방해 금지 시간 사용
   quietStart: '23:00',
   quietEnd: '07:00',
@@ -23,7 +25,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function normalizePrefs(p) {
   const src = p && typeof p === 'object' ? p : {};
   const out = { ...DEFAULT_PREFS };
-  for (const k of ['inapp', 'tx', 'shop', 'purchase', 'comment', 'weekly', 'monthly', 'quiet']) if (typeof src[k] === 'boolean') out[k] = src[k];
+  for (const k of ['inapp', 'tx', 'shop', 'purchase', 'comment', 'weekly', 'monthly', 'budget', 'cardDue', 'quiet']) if (typeof src[k] === 'boolean') out[k] = src[k];
   if (HHMM.test(src.quietStart)) out.quietStart = src.quietStart;
   if (HHMM.test(src.quietEnd)) out.quietEnd = src.quietEnd;
   if (typeof src.tz === 'string' && src.tz.length <= 64) {
@@ -220,7 +222,8 @@ export function buildReport({ period, range, txs = [], budget = 0 }) {
 // → 길면 앞부분 + 전체 태그의 해시
 export function pushTopic(tag) {
   const clean = String(tag ?? '').replace(/[^A-Za-z0-9_-]/g, '');
-  if (clean.length <= 32) return clean || 'note';
+  // 한글 등 뺀 글자가 있으면 해시로 (식비·교통 예산처럼 한글만 다른 태그가 같은 topic 이 되지 않게)
+  if (clean.length <= 32 && clean === String(tag ?? '')) return clean || 'note';
   let h = 0x811c9dc5; // FNV-1a 32비트
   const s = String(tag);
   for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;

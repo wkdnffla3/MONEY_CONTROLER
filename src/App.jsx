@@ -13,6 +13,7 @@ import Header from './components/Header';
 import MonthBar from './components/MonthBar';
 import Summary from './components/Summary';
 import BudgetCard from './components/BudgetCard';
+import SavingsGoalsCard from './components/SavingsGoalsCard';
 import CategoryDonut from './components/CategoryDonut';
 import DailyChart from './components/DailyChart';
 import TxForm from './components/TxForm';
@@ -35,10 +36,12 @@ import { MAX_QTY, summarize as summarizeShopping } from './lib/shopping';
 import { FormDataContext } from './lib/formData';
 import { categoryByMemo, matchCard, parsePayText, payTxData, payTxId } from './lib/payText';
 import { openedFromShare, payFromHash, takeSharedText } from './lib/shareTarget';
+import { payLinkFromHash } from './lib/payDevices';
 import { allTags, compareMonths, lastPrices as computeLastPrices, normalizeName } from './lib/analysis';
 import CardBills from './components/CardBills';
 import MonthCompare from './components/MonthCompare';
 import NotifyBanner from './components/NotifyBanner';
+import { pendingAlerts, readSeen, writeSeen } from './lib/alertSeen';
 import { useNotifier } from './hooks/useNotifier';
 import { disablePush } from './lib/push';
 import { useHousehold } from './hooks/useHousehold';
@@ -57,7 +60,8 @@ import ScreenBoundary from './components/ScreenBoundary';
 // 첫 화면에 필요 없는 화면들: 필요할 때 불러옴 (lib/lazyScreens.js)
 const {
   TxList, ReportPage, ShoppingPage, ShopItemForm, PurchaseConfirm, RecurringManager, CategoryEditor, ExportForm, BackupPanel, AccountPanel, PrivacyPolicy, CardManager,
-  AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen,
+  AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen, GoalManager,
+  PayDevices,
 } = Lazy;
 
 // 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기 (홈 화면 바로가기·뒤로 가기와 맞물림)
@@ -215,6 +219,20 @@ export default function App() {
   // categoryFor: 결제 문자 붙여넣기에서 같은 가맹점(메모)에 예전에 쓴 카테고리 추천
   const categoryFor = useMemo(() => categoryByMemo(allTx), [allTx]);
   const formData = useMemo(() => ({ cards: ledger.cards, tags: tagList, categoryFor }), [ledger.cards, tagList, categoryFor]);
+
+  // 예산 초과(이번 달 80%·100%)·카드 결제일(2일 안) 앱 안 알림: 데이터가 준비된 뒤, 이 기기에서 처음인 것만 한 번씩
+  // (내가 입력해서 넘었을 때도 알림. 앱을 닫아 둔 기기는 서버가 웹 푸시로 알림)
+  const showNoteRef = useRef(notifier.showNote);
+  showNoteRef.current = notifier.showNote;
+  useEffect(() => {
+    if (!ledgerId || ledger.status !== 'ok') return;
+    const { notes, seen } = pendingAlerts({
+      txs: allTx, budget: ledger.budget, catBudgets: ledger.catBudgets, cards: ledger.cards, today: todayStr(), seen: readSeen(ledgerId),
+    });
+    if (!notes.length) return;
+    writeSeen(ledgerId, seen);
+    for (const n of notes) showNoteRef.current(n);
+  }, [ledgerId, ledger.status, allTx, ledger.budget, ledger.catBudgets, ledger.cards]);
   const cardUsage = useMemo(() => {
     const u = {};
     for (const t of allTx) if (t.cardId) u[t.cardId] = (u[t.cardId] || 0) + 1;
@@ -287,6 +305,13 @@ export default function App() {
     }
     // 안드로이드 앱이 카드 알림으로 열 때(#pay=… 입력 창, #paysave=… 바로 기록). 앱이 이미 열려 있으면 주소의 # 만 바뀜(hashchange)
     const fromHash = () => {
+      // 안드로이드 앱 "자동 저장 → 가계부와 연결하기"(#paylink=<연결 키>): 확인 양식을 엶 (키는 주소에서 바로 지움)
+      const linkToken = payLinkFromHash();
+      if (linkToken) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        setSheet({ kind: 'payDevices', link: linkToken });
+        return;
+      }
       const { text, save } = payFromHash();
       if (!text) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -602,6 +627,7 @@ export default function App() {
   // 반복 내역은 시트를 닫지 않고 바로바로 저장
   const saveCards = (list, msg) => notifySaved(ledger.saveSetting('cards', list), msg);
   const saveRecurring = withUndo('recurring');
+  const saveGoals = withUndo('goals');
   const saveCatBudgets = (value) => { closeSheet(); notifySaved(ledger.saveSetting('catBudgets', value), '카테고리별 예산을 저장했어요'); };
   const saveCategories = (cats, renames) => {
     // 상세 검색에서 고른 카테고리도 새 이름으로 (맞바꾸기도 한 번에)
@@ -810,6 +836,7 @@ export default function App() {
               <CategoryDonut expenses={expenses} total={totals.exp} />
               <CategoryBudgetCard catBudgets={ledger.catBudgets} monthTx={monthTx} onEdit={() => setSheet({ kind: 'catBudgets' })}
                 planned={isCurrentMonth(ym) ? upcomingThisMonth(ledger.recurring, new Date()).reduce((a, x) => ({ ...a, [x.rule.category]: (a[x.rule.category] || 0) + x.rule.amount }), {}) : {}} />
+              <SavingsGoalsCard goals={ledger.goals} txs={allTx} today={todayStr()} onManage={() => setSheet({ kind: 'goals' })} />
               <DailyChart list={viewTx} ym={ym} half />
               <MonthCompare allTx={whoTx} ym={ym} label={whoLabel} cmp={monthCmp} />
               <CardBills allTx={allTx} cards={ledger.cards} thisMonth={ledger.thisMonth} onManage={() => setSheet({ kind: 'cards' })} />
@@ -956,6 +983,16 @@ export default function App() {
         <Sheet title="알림" onClose={closeSheet}>
           <NotificationSettings uid={uid} ledgerId={ledgerId} prefs={notifier.prefs} onPrefs={notifier.setPrefs}
             onPushChange={notifier.refreshPush} onToast={show} />
+        </Sheet>
+      )}
+      {sheet?.kind === 'payDevices' && (
+        <Sheet title="카드 알림 자동 저장" onClose={closeSheet}>
+          <PayDevices linkToken={sheet.link || ''} members={members} meId={meId} online={online} onToast={show} />
+        </Sheet>
+      )}
+      {sheet?.kind === 'goals' && (
+        <Sheet title="저축 목표" onClose={closeSheet} guard>
+          <GoalManager goals={ledger.goals} txs={allTx} tags={tagList} onSave={saveGoals} />
         </Sheet>
       )}
       {sheet?.kind === 'cards' && (

@@ -39,7 +39,7 @@ export function setup() {
 
 export const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 export const tx = (id, o = {}) => ({ id, user_id: 'u1', type: 'expense', amount: 1000, category: '식비', memo: '', date: today(), member_id: null, tags: [], card_id: null, inst_months: 1, created_at: 1, ...o });
-export const settings = (o = {}) => ({ user_id: 'u1', budget: 0, members: [], recurring: [], categories: null, cat_budgets: {}, cards: [], favorites: [], dismissed_subs: [], ...o });
+export const settings = (o = {}) => ({ user_id: 'u1', budget: 0, members: [], recurring: [], categories: null, cat_budgets: {}, cards: [], favorites: [], dismissed_subs: [], goals: [], ...o });
 
 /** 가짜 DB 초기값. 탭을 처음 열 때 한 번만 들어감 (새로고침해도 유지) */
 export function seedScript({ transactions = [], settingsRow = settings(), extra = {} } = {}) {

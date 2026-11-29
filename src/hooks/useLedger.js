@@ -79,6 +79,7 @@ const toItemRow = (id, userId, i, device) => ({
 });
 // 설정 칸: DB 업데이트 단계별로 있는 칸이 다름. 최신부터 시도해서 되는 것으로 불러옴
 const SETTINGS_COL_SETS = [
+  ['budget', 'members', 'recurring', 'categories', 'cat_budgets', 'cards', 'favorites', 'dismissed_subs', 'goals'], // 019 적용
   ['budget', 'members', 'recurring', 'categories', 'cat_budgets', 'cards', 'favorites', 'dismissed_subs'], // 010 적용
   ['budget', 'members', 'recurring', 'categories', 'cat_budgets', 'cards', 'favorites'], // 008 적용
   ['budget', 'members', 'recurring', 'categories', 'cat_budgets', 'cards'], // 006 적용
@@ -266,7 +267,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     // 아직 실행하지 않은 DB 업데이트 중 가장 앞 번호 (예: '006')
     const need = [
       txLevel === 2 ? '003' : txLevel === 1 ? '006' : null,
-      ['', '010', '008', '006', '004', '003'][setLevel] || null,
+      ['', '019', '010', '008', '006', '004', '003'][setLevel] || null,
       noItemsTable ? '005' : null,
       noDeviceCol ? '007' : null,
       memoBlockedRef.current ? '011' : null,
@@ -457,6 +458,13 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
           if (op.kind === 'recurring' && Array.isArray(op.value) && op.value.length > 50 && String(e.code) === '23514') {
             recurBlockedRef.current = true;
             setSchemaNeed((n) => (!n || n > '015' ? '015' : n));
+            setSchemaOutdated(true);
+            skipped.add(op.opId);
+            continue;
+          }
+          // 저축 목표인데 019 전 DB (goals 칸 없음 / save_setting 이 goals 를 모름) → 버리지 않고 보관, 019 실행 안내
+          if (op.kind === 'goals' && (isSchemaError(e) || String(e.code) === '22023')) {
+            setSchemaNeed((n) => (!n || n > '019' ? '019' : n));
             setSchemaOutdated(true);
             skipped.add(op.opId);
             continue;
@@ -745,13 +753,15 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         else keep.push(o);
       }
       if (moved.length) setQ(keep);
-      // 카테고리 이름을 저장해 두는 다른 곳도 함께: 반복 내역·카테고리별 예산·즐겨찾기·장보기 물품
+      // 카테고리 이름을 저장해 두는 다른 곳도 함께: 반복 내역·카테고리별 예산·즐겨찾기·저축 목표·장보기 물품
       const rec = v.recurring.map((r) => ({ ...r, category: map(r.type, r.category) }));
       if (rec.some((r, i) => r.category !== v.recurring[i].category)) ops.push({ opId: newId(), kind: 'recurring', value: rec });
       const cb = Object.fromEntries(Object.entries(v.catBudgets).map(([k, amt]) => [map('expense', k), amt]));
       if (Object.keys(cb).join() !== Object.keys(v.catBudgets).join()) ops.push({ opId: newId(), kind: 'catBudgets', value: cb });
       const fav = v.favorites.map((f) => ({ ...f, category: map(f.type, f.category) }));
       if (fav.some((f, i) => f.category !== v.favorites[i].category)) ops.push({ opId: newId(), kind: 'favorites', value: fav });
+      const goals = v.goals.map((g) => (g.cat ? { ...g, cat: map('expense', g.cat) } : g));
+      if (goals.some((g, i) => g.cat !== v.goals[i].cat)) ops.push({ opId: newId(), kind: 'goals', value: goals });
       for (const [id, it] of Object.entries(v.items || {})) {
         const to = map('expense', it.category);
         if (to !== it.category) ops.push({ opId: newId(), kind: 'item', id, data: { ...it, category: to } });
@@ -855,6 +865,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     cards: view.cards,
     favorites: view.favorites,
     dismissedSubs: view.dismissedSubs,
+    goals: view.goals,
     schemaOutdated,
     schemaNeed,
     thisMonth: ymOf(new Date(today)),

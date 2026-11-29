@@ -1,14 +1,8 @@
 import { createContext, useContext } from 'react';
+import { DEFAULT_CATEGORIES } from '../../supabase/functions/_shared/defaultCategories.js';
 
-// 기본 카테고리 (사용자가 편집하기 전)
-export const DEFAULT_CATEGORIES = {
-  expense: [
-    ['식비', '🍚'], ['카페·간식', '☕'], ['교통', '🚌'], ['주거·통신', '🏠'], ['생활용품', '🧴'], ['쇼핑', '🛍️'],
-    ['의료·건강', '💊'], ['문화·여가', '🎬'], ['교육', '📚'], ['경조사', '🎁'], ['기타', '📦'],
-  ].map(([name, icon]) => ({ name, icon })),
-  income: [['월급', '💼'], ['부수입', '💡'], ['용돈', '💌'], ['금융수입', '📈'], ['기타', '📦']].map(([name, icon]) => ({ name, icon })),
-};
-
+// 기본 카테고리 (사용자가 편집하기 전) — Edge Function(pay-save)과 같이 쓰려고 _shared 에 있음
+export { DEFAULT_CATEGORIES };
 export const MAX_CATEGORIES = 30;
 export const MAX_CATEGORY_NAME = 20;
 

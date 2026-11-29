@@ -39,6 +39,36 @@ final class Prefs {
 
     static void markSetupShown(Context c) { sp(c).edit().putBoolean(SETUP_SHOWN, true).apply(); }
 
+    // ---- 카드 알림 자동 저장 (020) ----
+    // 연결 키는 이 앱만 읽을 수 있는 저장소에 둠 (allowBackup=false → 백업으로 다른 기기에 옮겨지지 않음)
+    private static final String AUTO_TOKEN = "autoToken";       // 연결된 키
+    private static final String AUTO_PENDING = "autoPending";   // 웹앱에서 확인을 기다리는 키
+    private static final String AUTO_URL = "autoUrl";           // 서버 함수 주소
+    private static final String AUTO_ON = "autoOn";
+    private static final String AUTO_NAME = "autoName";         // 웹앱에서 정한 기기 이름
+    private static final String AUTO_QUEUE = "autoQueue";       // 인터넷이 없어 못 보낸 알림 글 (JSON 배열)
+
+    static String autoToken(Context c) { return sp(c).getString(AUTO_TOKEN, null); }
+    static String autoUrl(Context c) { return sp(c).getString(AUTO_URL, null); }
+    static String autoName(Context c) { return sp(c).getString(AUTO_NAME, ""); }
+    static boolean linked(Context c) { return PayLink.validToken(autoToken(c)) && autoUrl(c) != null; }
+    /** 자동 저장으로 처리할지: 연결돼 있고 켜 둠 */
+    static boolean autoActive(Context c) { return linked(c) && sp(c).getBoolean(AUTO_ON, true); }
+    static boolean autoOn(Context c) { return sp(c).getBoolean(AUTO_ON, true); }
+    static void setAutoOn(Context c, boolean on) { sp(c).edit().putBoolean(AUTO_ON, on).apply(); }
+
+    static String pendingToken(Context c) { return sp(c).getString(AUTO_PENDING, null); }
+    static void startLink(Context c, String token, String url) { sp(c).edit().putString(AUTO_PENDING, token).putString(AUTO_URL, url).apply(); }
+    static void finishLink(Context c, String name) {
+        String t = pendingToken(c);
+        if (t == null) return;
+        sp(c).edit().putString(AUTO_TOKEN, t).remove(AUTO_PENDING).putString(AUTO_NAME, name == null ? "" : name).putBoolean(AUTO_ON, true).apply();
+    }
+    static void cancelLink(Context c) { sp(c).edit().remove(AUTO_PENDING).apply(); }
+    static void clearLink(Context c) { sp(c).edit().remove(AUTO_TOKEN).remove(AUTO_PENDING).remove(AUTO_NAME).remove(AUTO_QUEUE).apply(); }
+
+    static synchronized String queue(Context c) { return sp(c).getString(AUTO_QUEUE, "[]"); }
+    static synchronized void setQueue(Context c, String json) { sp(c).edit().putString(AUTO_QUEUE, json).apply(); }
     /** 설정 → 알림 접근에서 이 앱을 허용했는지 */
     static boolean listenerEnabled(Context c) {
         String flat = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
