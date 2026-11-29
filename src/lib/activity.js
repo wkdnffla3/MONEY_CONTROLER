@@ -69,7 +69,8 @@ export function describe(e, ctx) {
 }
 
 export function whoName(e, ctx) {
-  if (!e.actor) return '자동';
+  // 계정 없이 서버가 기록: 안드로이드 앱 카드 알림 자동 저장(pay-, 020)이 넣은 내역이거나 반복 등 자동 작업
+  if (!e.actor) return e.table_name === 'transactions' && String(e.row_id || '').startsWith('pay-') ? '카드 알림 자동 저장' : '자동';
   if (e.actor === ctx.uid) return '나';
   const p = ctx.people.find((x) => x.userId === e.actor);
   const person = p?.personId && ctx.members.find((m) => m.id === p.personId)?.name;

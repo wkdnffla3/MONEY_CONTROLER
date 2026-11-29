@@ -52,6 +52,9 @@ const SUITES = [
   { name: 'goals', files: [schema, 'goals.test.sql'] },
   // 이미 쓰던 DB에 011 → 017 → 019 를 차례로 실행한 경우
   { name: 'goals-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), ...['011_memo_200.sql', '012_push_endpoint_hosts.sql', '013_rename_category.sql', '014_restore_backup.sql', '015_recurring_100.sql', '016_delete_account.sql', '017_versions.sql', '019_savings_goals.sql'].map(mig), 'goals.test.sql'] },
+  { name: 'pay-devices', files: [schema, 'pay-devices.test.sql'] },
+  // 이미 쓰던 DB(011 전)에 020 만 덧붙인 경우
+  { name: 'pay-devices-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('020_pay_devices.sql'), 'pay-devices.test.sql'] },
   { name: 'card-due', files: [schema, noExt('009_report_schedule.sql'), noExt('018_card_due_schedule.sql'), 'card-due.test.sql'], vars: { migration: noExt('018_card_due_schedule.sql') } },
 ];
 

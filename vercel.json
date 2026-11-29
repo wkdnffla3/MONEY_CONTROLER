@@ -17,6 +17,12 @@
       ]
     },
     {
+      "source": "/ledger-config.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

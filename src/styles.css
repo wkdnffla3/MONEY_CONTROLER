@@ -836,3 +836,10 @@ body:has(.cart-bar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 .pay-box textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--surface)}
 .pay-actions{display:flex;gap:6px;justify-content:flex-end}
 .pay-msg{margin:0}
+
+/* 카드 알림 자동 저장: 안드로이드 앱 연결 기기 (020) */
+.field .label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.pay-link{border:1.5px solid var(--accent);border-radius:14px;padding:12px 14px;margin-bottom:16px;background:var(--surface-2)}
+.pay-link-q{margin:0 0 4px;font-size:15.5px}
+.pay-linked{font-size:14px;background:var(--surface-2);border-radius:12px;padding:10px 12px;margin-bottom:14px}
+.pay-device-list .memo{color:var(--muted)}

@@ -5,7 +5,7 @@
 | 명령 | 내용 | 필요한 것 |
 | --- | --- | --- |
 | `npm test` | 순수 함수 단위 테스트 (`tests/unit`) | Node 22 |
-| `npm run test:edge` | push-notify Edge Function (가짜 web-push·DB) | Node 22 |
+| `npm run test:edge` | push-notify·pay-save Edge Function (가짜 web-push·DB) | Node 22 |
 | `npm run test:e2e` | 앱을 빌드해 크로미움에서 실제로 눌러 보는 브라우저 테스트 (`tests/e2e`) | 처음 한 번 `npm run test:e2e:setup` |
 | `npm run test:sql` | schema.sql·마이그레이션의 RLS·공유·기록·리포트 예약 (`tests/sql`) | Postgres 16 + `psql` |
 | `npm run test:all` | 위 네 개 전부 | 위 전부 |
@@ -34,7 +34,7 @@ npm run test:sql
 ```
 tests/
   unit/      *.test.mjs            순수 함수 (outbox·반복·카드·분석·알림 문구·링크·백업)
-  edge/      push-notify.test.mjs  Edge Function + 가짜 web-push·Supabase
+  edge/      push-notify.test.mjs, pay-save.test.mjs  Edge Function + 가짜 web-push·Supabase
   e2e/       build.mjs             src/ 를 그대로 묶고 supabase-js 만 fake-supabase.js 로 교체
              fake-supabase.js      sessionStorage 에 DB 흉내 (RLS·공유·기록·스키마 단계·네트워크 장애)
              helpers.mjs           정적 서버·크로미움·시드 데이터

@@ -12,7 +12,7 @@ ledger-react/
 ├─ vercel.json             # 보안 헤더(CSP, HSTS 등)
 ├─ .env.example            # 환경변수 예시 → .env.local 로 복사
 ├─ supabase/schema.sql     # DB 테이블 + RLS 보안 규칙 (00x_*.sql = 기존 DB용 업데이트)
-├─ supabase/functions/     # push-notify(웹 푸시 발송), _shared/notifyMessage.js(알림 문구)
+├─ supabase/functions/     # push-notify(웹 푸시 발송), pay-save(안드로이드 카드 알림 자동 저장), _shared/(알림 문구·결제 문자 읽기 공용)
 ├─ scripts/gen-vapid.mjs   # 웹 푸시 키 만들기
 ├─ tests/                  # 단위·Edge Function·브라우저·SQL 테스트 (tests/README.md)
 ├─ .github/workflows/      # push·PR마다 테스트 자동 실행
@@ -423,6 +423,9 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 > 11월 13일 이전 기록은 DB 업데이트 파일과 개발 대화를 바탕으로 나중에 정리한 거라, 날짜는 대략이에요.
 
 ### 2026-11-29
+- **추가** 카드 알림 자동 저장 (안드로이드 앱 1.1.0): 카드 알림 설정 → "5. 자동 저장" → 가계부와 연결하기를 누르고 가계부 화면에서 "연결하기"를 한 번 누르면, 그다음부터 결제 알림이 오면 묻지 않고 바로 가계부에 저장되고 "저장했어요" 알림(되돌리기·수정)이 와요. 비밀번호는 앱에 저장하지 않고 연결 키로만 저장하며, ☰ → 카드 알림 자동 저장에서 연결한 휴대폰을 보거나 끊을 수 있어요. 인터넷이 없으면 보관했다가 연결되면 저장, 취소·금액을 못 읽은 알림은 예전처럼 "기록할까요?"
+- **변경** 변경 기록에서 자동 저장한 내역은 "카드 알림 자동 저장"이 추가한 것으로 보임
+- **변경** 개인정보 처리방침: 자동 저장을 켜면 결제 알림 글을 서버로 보내 내역만 저장(원문은 안 남김), 연결 기기 정보(이름·사람·마지막 저장 시각) 추가
 - **추가** 저축 목표: 가계부 화면의 "저축 목표" 카드에서 "여행 200만 원"처럼 목표를 만들면 모은 돈·남은 돈·진행률, 목표 달까지 매달 모을 금액을 보여 줌. 지출 카테고리(예: 저축)나 태그를 연결하면 그렇게 기록한 지출이 자동으로 더해지고, 따로 모은 돈은 "모은 돈 더하기"로 넣음. 최대 20개, 공유 가계부는 함께 봄
 - **변경** 개인정보 처리방침: 가계부에 입력한 내용에 저축 목표 추가
 - **추가** 예산 초과 알림: 이번 달 예산이나 카테고리별 예산의 80%·100%를 처음 넘으면 알림 (앱을 보고 있으면 화면 위, 닫아 두면 웹 푸시. 내가 입력해서 넘어도 알림, 지난달 내역은 알리지 않음)
@@ -435,7 +438,7 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 - **추가** 안드로이드 앱 정식 서명·GitHub 릴리스 올리기 스크립트(`scripts/release-android.ps1`), 안내 문서 갱신
 - **변경** 개인정보 처리방침: 앱 받기를 누르면 GitHub에 접속 기록이 남는 점 추가 (시행일 2026-11-29)
 - **추가** 안드로이드 앱 정식 서명 키 등록(`public/.well-known/assetlinks.json`) → 정식 서명 앱은 위쪽 주소창 없이 앱처럼 보임
-- **할 일** (저축 목표) SQL Editor에서 `supabase/019_savings_goals.sql` 실행(017 다음, 실행 전에 만든 목표는 기기에 보관했다가 자동으로 올라감) · (예산·카드 알림) push-notify 함수 재배포(`supabase functions deploy push-notify --no-verify-jwt`), SQL Editor에서 `supabase/018_card_due_schedule.sql` 실행(009를 먼저 실행해 둔 경우, 바꿀 값 없음) · (안드로이드 앱 받기) `scripts/release-android.ps1`로 릴리스 올리기 → Vercel 환경 변수 `VITE_ANDROID_APK_URL`(예: `https://github.com/<계정>/<저장소>/releases/latest/download/ledger.apk`) 추가 후 다시 배포 (`docs/android-app.md` 2단계)
+- **할 일** (카드 알림 자동 저장) SQL Editor에서 `supabase/020_pay_devices.sql` 실행 · 새 함수 배포 `supabase functions deploy pay-save --no-verify-jwt` · Vercel 다시 배포(빌드 때 `/ledger-config.json`이 생김) · `scripts/release-android.ps1`로 안드로이드 1.1.0 릴리스 후 휴대폰에서 업데이트 · (저축 목표) SQL Editor에서 `supabase/019_savings_goals.sql` 실행(017 다음, 실행 전에 만든 목표는 기기에 보관했다가 자동으로 올라감) · (예산·카드 알림) push-notify 함수 재배포(`supabase functions deploy push-notify --no-verify-jwt`), SQL Editor에서 `supabase/018_card_due_schedule.sql` 실행(009를 먼저 실행해 둔 경우, 바꿀 값 없음) · (안드로이드 앱 받기) `scripts/release-android.ps1`로 릴리스 올리기 → Vercel 환경 변수 `VITE_ANDROID_APK_URL`(예: `https://github.com/<계정>/<저장소>/releases/latest/download/ledger.apk`) 추가 후 다시 배포 (`docs/android-app.md` 2단계)
 
 ### 2026-11-28
 - **추가** 안드로이드 앱(`android/`, 안내 `docs/android-app.md`): 지금 웹앱을 앱으로 감싸고, 카드 앱·문자의 결제 알림이 오면 "가계부에 기록할까요?" 알림 → 누르면 채워진 입력 창이 열림(저장은 직접). 알림 내용은 휴대폰 안에서만 처리. 아이폰은 지원 안 함

@@ -3,6 +3,9 @@
 
     <!-- "가계부에 기록할까요?" 알림을 띄우기 위해 (안드로이드 13 이상은 사용자가 허용) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 카드 알림 자동 저장: 결제 알림 글을 가계부 서버 함수로 보냄, 인터넷이 다시 연결되면 보관한 글을 보냄 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"
@@ -66,6 +69,17 @@
             android:name=".SetupActivity"
             android:exported="false"
             android:label="@string/setup_title" />
+
+        <!-- 자동 저장: 인터넷이 없을 때 보관한 결제 알림 글을 연결되면 보냄 -->
+        <service
+            android:name=".PayJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 자동 저장 알림의 "되돌리기" 버튼 (이 앱의 알림만 부를 수 있게 exported=false) -->
+        <receiver
+            android:name=".UndoReceiver"
+            android:exported="false" />
 
         <!-- 다른 앱(카드 앱·문자)의 알림을 읽음. 사용자가 설정에서 "알림 접근"을 허용해야 동작 -->
         <service

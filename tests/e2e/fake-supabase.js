@@ -126,6 +126,18 @@ const RPC={
     const lid=ledgerOf(db,UID()); let n=0; db.writes++; db.renameCalls=(db.renameCalls||0)+1;
     db.transactions=db.transactions.map(r=>rowLedger(r)===lid&&r.type===p_type&&r.category===p_from?(n++,{...r,category:p_to}):r);
     return {data:n,error:null}; },
+  // 020 카드 알림 자동 저장 기기 (sessionStorage '__no020' 이면 020 전: 함수 없음). 키는 해시 대신 그대로(가짜)
+  create_pay_device(db,{p_token,p_name,p_person}){ if(sessionStorage.getItem('__no020')) return noFn('create_pay_device');
+    if(!/^[0-9a-f]{64}$/.test(p_token||'')) return {data:null,error:{code:'22023',message:'bad_token'}};
+    const nm=String(p_name||'').trim(); if(!nm||nm.length>30) return {data:null,error:{code:'22023',message:'bad_name'}};
+    db.pay_devices=db.pay_devices||[]; const me=UID(); const had=db.pay_devices.find(d=>d.token===p_token);
+    if(had){ if(had.account_id!==me) return {data:null,error:{code:'22023',message:'token_taken'}}; had.name=nm; had.person_id=p_person||null; return {data:had.id,error:null}; }
+    if(db.pay_devices.filter(d=>d.account_id===me).length>=5) return {data:null,error:{code:'54000',message:'too_many_devices'}};
+    const id='pd-'+(db.pay_devices.length+1); db.pay_devices.push({id,account_id:me,token:p_token,name:nm,person_id:p_person||null,created_at:new Date().toISOString(),last_used_at:null}); return {data:id,error:null}; },
+  list_pay_devices(db){ if(sessionStorage.getItem('__no020')) return noFn('list_pay_devices');
+    return {data:(db.pay_devices||[]).filter(d=>d.account_id===UID()).map(({id,name,person_id,created_at,last_used_at})=>({id,name,person_id,created_at,last_used_at})),error:null}; },
+  delete_pay_device(db,{p_id}){ if(sessionStorage.getItem('__no020')) return noFn('delete_pay_device');
+    const n=(db.pay_devices||[]).length; db.pay_devices=(db.pay_devices||[]).filter(d=>!(d.id===p_id&&d.account_id===UID())); return {data:db.pay_devices.length<n,error:null}; },
   my_ledger(db){ const me=UID(), lid=ledgerOf(db,me); const m=db.ledger_members.find(x=>x.user_id===me);
     return {data:{ledger_id:lid, is_owner:lid===me, person_id:m?m.person_id:null,
       people:[{user_id:lid,email:EMAILS[lid],owner:true,person_id:null}, ...db.ledger_members.filter(x=>x.ledger_id===lid).map(x=>({user_id:x.user_id,email:EMAILS[x.user_id],owner:false,person_id:x.person_id}))]},error:null}; },

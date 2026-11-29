@@ -36,6 +36,7 @@ import { MAX_QTY, summarize as summarizeShopping } from './lib/shopping';
 import { FormDataContext } from './lib/formData';
 import { categoryByMemo, matchCard, parsePayText, payTxData, payTxId } from './lib/payText';
 import { openedFromShare, payFromHash, takeSharedText } from './lib/shareTarget';
+import { payLinkFromHash } from './lib/payDevices';
 import { allTags, compareMonths, lastPrices as computeLastPrices, normalizeName } from './lib/analysis';
 import CardBills from './components/CardBills';
 import MonthCompare from './components/MonthCompare';
@@ -60,6 +61,7 @@ import ScreenBoundary from './components/ScreenBoundary';
 const {
   TxList, ReportPage, ShoppingPage, ShopItemForm, PurchaseConfirm, RecurringManager, CategoryEditor, ExportForm, BackupPanel, AccountPanel, PrivacyPolicy, CardManager,
   AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen, GoalManager,
+  PayDevices,
 } = Lazy;
 
 // 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기 (홈 화면 바로가기·뒤로 가기와 맞물림)
@@ -303,6 +305,13 @@ export default function App() {
     }
     // 안드로이드 앱이 카드 알림으로 열 때(#pay=… 입력 창, #paysave=… 바로 기록). 앱이 이미 열려 있으면 주소의 # 만 바뀜(hashchange)
     const fromHash = () => {
+      // 안드로이드 앱 "자동 저장 → 가계부와 연결하기"(#paylink=<연결 키>): 확인 양식을 엶 (키는 주소에서 바로 지움)
+      const linkToken = payLinkFromHash();
+      if (linkToken) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        setSheet({ kind: 'payDevices', link: linkToken });
+        return;
+      }
       const { text, save } = payFromHash();
       if (!text) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -974,6 +983,11 @@ export default function App() {
         <Sheet title="알림" onClose={closeSheet}>
           <NotificationSettings uid={uid} ledgerId={ledgerId} prefs={notifier.prefs} onPrefs={notifier.setPrefs}
             onPushChange={notifier.refreshPush} onToast={show} />
+        </Sheet>
+      )}
+      {sheet?.kind === 'payDevices' && (
+        <Sheet title="카드 알림 자동 저장" onClose={closeSheet}>
+          <PayDevices linkToken={sheet.link || ''} members={members} meId={meId} online={online} onToast={show} />
         </Sheet>
       )}
       {sheet?.kind === 'goals' && (

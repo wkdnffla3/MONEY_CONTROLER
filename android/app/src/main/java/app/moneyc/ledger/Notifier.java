@@ -66,4 +66,82 @@ final class Notifier {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm != null) nm.notify(id, b.build());
     }
-}
+
+    // ---- 카드 알림 자동 저장 ----
+    static final String CHANNEL_AUTO = "auto";
+
+    private static void ensureAutoChannel(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || nm.getNotificationChannel(CHANNEL_AUTO) != null) return;
+        // 카드 앱이 이미 소리로 알렸으니 저장 안내는 조용히
+        NotificationChannel ch = new NotificationChannel(CHANNEL_AUTO, "자동 저장 안내", NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription("결제 알림을 가계부에 자동으로 저장하면 알려요 (되돌리기·수정)");
+        nm.createNotificationChannel(ch);
+    }
+
+    private static Notification.Builder autoBuilder(Context c) {
+        ensureAutoChannel(c);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL_AUTO) : new Notification.Builder(c);
+        return b.setSmallIcon(R.drawable.ic_stat_pay).setColor(c.getColor(R.color.brand)).setAutoCancel(true);
+    }
+
+    private static PendingIntent openUrl(Context c, int req, String url) {
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(url), c, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(c, req, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static void post(Context c, int id, Notification n) {
+        if (!canNotify(c)) return;
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(id, n);
+    }
+
+    /** 저장했어요: 누르면 수정 창, "되돌리기"는 서버에서 지움 */
+    static void saved(Context c, String payText, org.json.JSONObject r) {
+        int id = payText.hashCode();
+        String txId = r.optString("id");
+        String host = c.getString(R.string.ledger_host);
+        Intent undo = new Intent(c, UndoReceiver.class).putExtra(UndoReceiver.EXTRA_TX, txId).putExtra(UndoReceiver.EXTRA_NOTIFICATION, id);
+        PendingIntent undoPi = PendingIntent.getBroadcast(c, id * 31 + 11, undo, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent edit = openUrl(c, id * 31 + 13, PayLink.editUrl(host, txId));
+        Notification.Builder b = autoBuilder(c)
+            .setContentTitle("💳 가계부에 저장했어요")
+            .setContentText(PayLink.summary(r.optString("memo"), r.optLong("amount"), r.optString("category")))
+            .setContentIntent(edit)
+            .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "되돌리기", undoPi).build())
+            .addAction(new Notification.Action.Builder((android.graphics.drawable.Icon) null, "수정", edit).build());
+        post(c, id, b.build());
+    }
+
+    /** 인터넷이 없어 보관함 (연결되면 저장 알림으로 바뀜) */
+    static void queued(Context c, String payText) {
+        Notification.Builder b = autoBuilder(c)
+            .setContentTitle("인터넷이 연결되면 가계부에 저장할게요")
+            .setContentText(PayDetector.summary(payText))
+            .setContentIntent(openUrl(c, payText.hashCode() * 31 + 17, PayDetector.payUrl(c.getString(R.string.ledger_host), payText)));
+        post(c, payText.hashCode(), b.build());
+    }
+
+    static void cancelFor(Context c, String payText) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) nm.cancel(payText.hashCode());
+    }
+
+    /** 웹앱에서 연결을 끊었거나 키가 사라짐 → 다시 연결 안내 */
+    static void linkLost(Context c) {
+        Intent settings = new Intent(c, SetupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent pi = PendingIntent.getActivity(c, 3, settings, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = autoBuilder(c)
+            .setContentTitle("자동 저장 연결이 끊겼어요")
+            .setContentText("다시 켜려면 카드 알림 설정에서 가계부와 연결해 주세요. 그동안은 \"기록할까요?\"로 물어볼게요.")
+            .setContentIntent(pi);
+        post(c, 3, b.build());
+    }
+
+    /** 짧은 안내 (되돌리기 결과 등), 몇 초 뒤 사라짐 */
+    static void info(Context c, int id, String title, String text) {
+        Notification.Builder b = autoBuilder(c).setContentTitle(title).setContentText(text);
+        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(6000);
+        post(c, id, b.build());
+    }}
