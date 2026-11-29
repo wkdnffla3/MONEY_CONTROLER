@@ -39,6 +39,7 @@ import { allTags, compareMonths, lastPrices as computeLastPrices, normalizeName 
 import CardBills from './components/CardBills';
 import MonthCompare from './components/MonthCompare';
 import NotifyBanner from './components/NotifyBanner';
+import { pendingAlerts, readSeen, writeSeen } from './lib/alertSeen';
 import { useNotifier } from './hooks/useNotifier';
 import { disablePush } from './lib/push';
 import { useHousehold } from './hooks/useHousehold';
@@ -215,6 +216,20 @@ export default function App() {
   // categoryFor: 결제 문자 붙여넣기에서 같은 가맹점(메모)에 예전에 쓴 카테고리 추천
   const categoryFor = useMemo(() => categoryByMemo(allTx), [allTx]);
   const formData = useMemo(() => ({ cards: ledger.cards, tags: tagList, categoryFor }), [ledger.cards, tagList, categoryFor]);
+
+  // 예산 초과(이번 달 80%·100%)·카드 결제일(2일 안) 앱 안 알림: 데이터가 준비된 뒤, 이 기기에서 처음인 것만 한 번씩
+  // (내가 입력해서 넘었을 때도 알림. 앱을 닫아 둔 기기는 서버가 웹 푸시로 알림)
+  const showNoteRef = useRef(notifier.showNote);
+  showNoteRef.current = notifier.showNote;
+  useEffect(() => {
+    if (!ledgerId || ledger.status !== 'ok') return;
+    const { notes, seen } = pendingAlerts({
+      txs: allTx, budget: ledger.budget, catBudgets: ledger.catBudgets, cards: ledger.cards, today: todayStr(), seen: readSeen(ledgerId),
+    });
+    if (!notes.length) return;
+    writeSeen(ledgerId, seen);
+    for (const n of notes) showNoteRef.current(n);
+  }, [ledgerId, ledger.status, allTx, ledger.budget, ledger.catBudgets, ledger.cards]);
   const cardUsage = useMemo(() => {
     const u = {};
     for (const t of allTx) if (t.cardId) u[t.cardId] = (u[t.cardId] || 0) + 1;

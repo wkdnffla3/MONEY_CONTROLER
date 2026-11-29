@@ -4,13 +4,17 @@
 //         → 같은 가계부의 다른 기기들(push_subscriptions)에 푸시 발송
 // 흐름 2: pg_cron 이 매주/매월 { type: 'REPORT', period } 로 호출 (supabase/009_report_schedule.sql)
 //         → 가계부마다 지난주/지난달 요약을 푸시
+// 흐름 3: 새 지출이 이번 달 예산(전체·카테고리별)의 80%·100%를 처음 넘기면 → 같은 가계부의 모든 기기에 푸시 (예산 초과 알림)
+// 흐름 4: pg_cron 이 매일 { type: 'CARD_DUE' } 로 호출 (supabase/018_card_due_schedule.sql)
+//         → 결제일이 2일 남은 카드 청구액을 푸시
 //
 // 필요한 비밀 값 (supabase secrets set ...): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, WEBHOOK_SECRET
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어줌 (service_role 키는 이 서버 함수 안에만 있음)
 // 배포: supabase functions deploy push-notify --no-verify-jwt   (대신 WEBHOOK_SECRET 헤더로 확인)
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildNotification, buildReport, normalizePrefs, reportRange, shouldSend, isPushEndpoint, pushTopic } from '../_shared/notifyMessage.js';
+import { buildNotification, buildReport, normalizePrefs, reportRange, shouldSend, isPushEndpoint, pushTopic, localToday } from '../_shared/notifyMessage.js';
+import { addDays, budgetCrossings, buildBudgetNote, buildCardDueNote, cardDueToday, daysInMonth } from '../_shared/alerts.js';
 
 const env = (k: string) => (Deno.env.get(k) || '').trim();
 const VAPID_PUBLIC_KEY = env('VAPID_PUBLIC_KEY');
@@ -46,6 +50,7 @@ Deno.serve(async (req) => {
   let payload: { type?: string; table?: string; record?: Record<string, unknown>; period?: string };
   try { payload = await req.json(); } catch { return json(400, { error: 'bad json' }); }
   if (payload.type === 'REPORT') return sendReports(payload.period);
+  if (payload.type === 'CARD_DUE') return sendCardDue();
   const { type, table, record } = payload;
   if (!table || !TABLES.has(table) || type !== 'INSERT' || !record || typeof record.user_id !== 'string') {
     return json(200, { skipped: 'not a new entry' });
@@ -67,7 +72,10 @@ Deno.serve(async (req) => {
   }
 
   const note = buildNotification({ table, type, record: rec, members });
-  if (!note) return json(200, { skipped: 'no notification for this entry' });
+  // 예산 초과는 반복 내역(rec-)·장보기 결제(shop-)도 지출이라 따로 확인 (백업 복원 줄은 note 와 같이 건너뜀)
+  const restored = Object.prototype.hasOwnProperty.call(record, 'device_id') && record.device_id == null;
+  const checkBudget = table === 'transactions' && !restored;
+  if (!note && !checkBudget) return json(200, { skipped: 'no notification for this entry' });
 
   // 댓글은 쓴 사람 계정의 모든 기기 제외(account_id, 008 이후), 나머지는 입력한 기기만 제외
   const isComment = table === 'tx_comments';
@@ -77,11 +85,54 @@ Deno.serve(async (req) => {
     .eq('user_id', userId);
   if (error) return json(500, { error: error.message });
 
-  const result = await pushTo(subs || [], note, (s) => (isComment
-    ? !!record.author && s.account_id === record.author
-    : !!record.device_id && s.device_id === record.device_id));
-  return json(200, result);
+  const result = note
+    ? await pushTo(subs || [], note, (s) => (isComment
+      ? !!record.author && s.account_id === record.author
+      : !!record.device_id && s.device_id === record.device_id))
+    : { skipped: 'no notification for this entry' };
+  // 만료·잘못된 구독은 위 pushTo 에서 지워졌을 수 있음 → 남은 것만
+  const live = ((subs || []) as Sub[]).filter((s) => isPushEndpoint(s.endpoint));
+  const budget = checkBudget && live.length ? await sendBudgetAlerts(userId, record, live) : { checked: false };
+  return json(200, budget.checked ? { ...result, budget } : result);
 });
+
+// 예산 초과 알림: 이 지출로 이번 달 예산(전체·카테고리별)의 80%·100%를 처음 넘겼으면 모든 기기에 (입력한 기기도 — 앱이 보이면 서비스워커가 생략)
+// "이번 달"은 기기마다 알림 설정의 시간대 기준 → 지난달 내역을 늦게 넣은 건 알리지 않음
+async function sendBudgetAlerts(ledgerId: string, record: Record<string, unknown>, subs: Sub[]) {
+  const date = typeof record.date === 'string' ? record.date : '';
+  if (record.type === 'income' || !(Number(record.amount) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { checked: false };
+  const ym = date.slice(0, 7);
+  const now = new Date();
+  const targets = subs.filter((s) => {
+    const tz = normalizePrefs(s.prefs).tz;
+    const t = localToday(now, tz);
+    return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}` === ym;
+  });
+  if (!targets.length) return { checked: false };
+
+  // 예산: 004 전이면 cat_budgets 칸이 없음 → 전체 예산만
+  let st = (await admin.from('settings').select('budget, cat_budgets').eq('user_id', ledgerId).maybeSingle()).data;
+  if (!st) st = (await admin.from('settings').select('budget').eq('user_id', ledgerId).maybeSingle()).data;
+  const budget = Number(st?.budget) || 0;
+  const catBudgets = st?.cat_budgets && typeof st.cat_budgets === 'object' ? st.cat_budgets : {};
+  if (budget <= 0 && !Object.keys(catBudgets).length) return { checked: false };
+
+  const [y, m] = ym.split('-').map(Number);
+  const { data: txs, error } = await fetchAllRows<{ type: string; amount: number; category: string }>(() => admin
+    .from('transactions')
+    .select('type, amount, category')
+    .eq('user_id', ledgerId)
+    .gte('date', `${ym}-01`)
+    .lte('date', `${ym}-${String(daysInMonth(y, m)).padStart(2, '0')}`));
+  if (error) { console.error('budget tx load failed', ledgerId, error.message); return { checked: false }; }
+  const crossings = budgetCrossings({ txs: txs || [], budget, catBudgets, added: record });
+  const total = { checked: true, alerts: crossings.length, sent: 0, skipped: 0, removed: 0 };
+  for (const c of crossings) {
+    const r = await pushTo(targets, buildBudgetNote(c, ym));
+    total.sent += r.sent; total.skipped += r.skipped; total.removed += r.removed;
+  }
+  return total;
+}
 
 type Sub = { id: string; user_id?: string; account_id?: string; device_id: string; endpoint: string; p256dh: string; auth: string; prefs: unknown };
 type Note = { kind: string; title: string; body: string; tag: string; url: string };
@@ -185,4 +236,53 @@ async function sendReports(period?: string) {
     if (sentAny) total.ledgers += 1; else total.empty += 1;
   }
   return json(200, { period, range, ranges, ...total });
+}
+
+// 카드 결제일 알림 (매일 오전, 018): 카드 알림을 켠 기기가 있는 가계부만. 결제일이 정확히 2일 남은 청구가 있으면 그 기기들에
+// 할부는 최대 36개월이라 3년 남짓 전 내역까지 봄. 오늘은 기기마다 알림 설정의 시간대 기준
+async function sendCardDue() {
+  const now = new Date();
+  const { data: subs, error } = await fetchAllRows<Sub>(() => admin
+    .from('push_subscriptions')
+    .select('id, user_id, device_id, endpoint, p256dh, auth, prefs'));
+  if (error) return json(500, { error: error.message });
+
+  const byLedger = new Map<string, Map<string, Sub[]>>();
+  for (const s of (subs || []) as Sub[]) {
+    if (!s.user_id || normalizePrefs(s.prefs).cardDue === false) continue;
+    const tz = normalizePrefs(s.prefs).tz;
+    const byTz = byLedger.get(s.user_id) || new Map<string, Sub[]>();
+    byTz.set(tz, [...(byTz.get(tz) || []), s]);
+    byLedger.set(s.user_id, byTz);
+  }
+
+  const total = { ledgers: 0, bills: 0, sent: 0, skipped: 0, removed: 0 };
+  for (const [ledgerId, byTz] of byLedger) {
+    const { data: st } = await admin.from('settings').select('cards').eq('user_id', ledgerId).maybeSingle();
+    const cards = Array.isArray(st?.cards) ? st.cards : [];
+    if (!cards.length) continue;
+    const todays = [...byTz.keys()].map((tz) => {
+      const t = localToday(now, tz);
+      return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+    });
+    const from = addDays(todays.slice().sort()[0], -40 * 31);
+    const { data: txs, error: e1 } = await fetchAllRows<{ type: string; amount: number; date: string; card_id: string; inst_months: number }>(() => admin
+      .from('transactions')
+      .select('type, amount, date, card_id, inst_months')
+      .eq('user_id', ledgerId)
+      .not('card_id', 'is', null)
+      .gte('date', from));
+    if (e1) { console.error('card due tx load failed', ledgerId, e1.message); continue; }
+    let any = false;
+    for (const [tz, list] of byTz) {
+      const t = localToday(now, tz);
+      const today = `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+      for (const bill of cardDueToday({ cards, txs: txs || [], today })) {
+        const r = await pushTo(list, buildCardDueNote(bill));
+        any = true; total.bills += 1; total.sent += r.sent; total.skipped += r.skipped; total.removed += r.removed;
+      }
+    }
+    if (any) total.ledgers += 1;
+  }
+  return json(200, { type: 'CARD_DUE', ...total });
 }

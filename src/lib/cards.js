@@ -8,35 +8,13 @@
  * - 할부 N개월: 첫 청구월부터 N개월 동안 나눠 청구. 나누어떨어지지 않는 원 단위는 첫 달에 더함
  *   (실제 카드사 할부 수수료는 계산하지 않음)
  * 가계부 지출은 산 날에 전액으로 잡히고, 여기서는 "언제 얼마가 빠져나가는지"만 계산함.
+ * 기본 계산은 카드 결제일 알림(Edge Function)과 같이 쓰려고 supabase/functions/_shared/alerts.js 에 있음.
  */
-import { daysInMonth, pad } from './format.js';
+import { addMonths, chargesOf, firstBillMonth, payDate } from '../../supabase/functions/_shared/alerts.js';
 
+export { addMonths, chargesOf, firstBillMonth, payDate };
 const toNum = (ym) => { const [y, m] = ym.split('-').map(Number); return y * 12 + (m - 1); };
-const toYm = (n) => `${Math.floor(n / 12)}-${pad((n % 12) + 1)}`;
-export const addMonths = (ym, k) => toYm(toNum(ym) + k);
 export const INSTALLMENT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36];
-
-/** 첫 청구월 (YYYY-MM) */
-export function firstBillMonth(card, date) {
-  const [y, m, d] = date.split('-').map(Number);
-  const close = Math.min(card.closeDay, daysInMonth(y, m));
-  return addMonths(`${y}-${pad(m)}`, d <= close ? 1 : 2);
-}
-
-/** 청구 날짜 (그 달에 결제일이 없으면 말일) */
-export function payDate(card, ym) {
-  const [y, m] = ym.split('-').map(Number);
-  return `${ym}-${pad(Math.min(card.payDay, daysInMonth(y, m)))}`;
-}
-
-/** 한 내역의 청구 일정 [{ ym, amount, index, of }] */
-export function chargesOf(tx, card) {
-  const n = Math.max(1, tx.inst || 1);
-  const base = Math.floor(tx.amount / n);
-  const first = tx.amount - base * (n - 1);
-  const start = firstBillMonth(card, tx.date);
-  return Array.from({ length: n }, (_, i) => ({ ym: addMonths(start, i), amount: i === 0 ? first : base, index: i + 1, of: n }));
-}
 
 /**
  * 카드별 청구 요약.
