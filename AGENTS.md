@@ -10,7 +10,7 @@ AI 코딩 도우미(Claude, Gemini 등)와 사람이 함께 보는 프로젝트 
 - 스택: React 19 + Vite 7 (자바스크립트, 타입스크립트 아님), `@supabase/supabase-js` 2.x
 - 배포: 앱 = Vercel (`vercel.json`에 보안 헤더·CSP), DB·로그인·실시간·함수 = Supabase 무료 플랜
 - 자체 서버 운영 가이드(Supabase 셀프호스팅 + Caddy + Tailscale)는 별도 문서로 정리돼 있음. 앱 코드는 두 환경에서 같고, 빌드할 때 넣는 주소와 키만 다름
-- 사용자와는 **한국어로**, 쉬운 말로 대화. 바뀐 결과물은 프로젝트 전체 zip으로 전달해 왔음
+- 사용자와는 **한국어로**, 쉬운 말로 대화. 바뀐 결과물은 GitHub PR로 전달 (예전의 전체 zip 전달은 하지 않음). 작업 방식은 10장
 
 ## 2. 명령어
 
@@ -206,6 +206,31 @@ Supabase(PostgREST)는 한 번에 최대 1,000줄만 돌려주고 오류를 내�
 ## 9. 다음 후보 (사용자와 논의된 것)
 
 정산하기, 장보기 리마인더, 연말정산 도우미, CSV 가져오기, 앱 잠금(PIN), 실제 Supabase 통합 점검.
+
+안드로이드: 자동 저장의 "저장했어요" 알림을 앱 아이콘 숫자에 세지 않고 하루쯤 뒤 저절로 사라지게 하기 (제안만 함, 사용자가 아직 요청하지 않음).
+
+## 10. 작업 방식
+
+- 커밋·푸시·PR·머지·릴리스는 **사용자가 요청할 때만**. 한 번의 허락을 다음 작업에 이어 쓰지 않는다. PR 자동 수정(Auto-fix)은 권하지 않는다.
+- `supabase/.temp/cli-latest`는 Supabase CLI가 저절로 바꾸는 파일 → 커밋하지 않는다.
+- 저장소는 **공개**. 서명 키(`*.jks`)와 `android/keystore.properties`는 커밋하지도, 내용을 읽지도 않는다. 사용자가 다른 컴퓨터로 옮길 파일은 이 두 개뿐(나머지는 GitHub에서 받음, `android/local.properties`·`node_modules`는 컴퓨터마다 새로 생김).
+- 확인한 것과 못 한 것(실제 휴대폰, SQL 테스트 등)을 나눠서 알린다.
+- 동시에 두 작업을 하면 폴더·브랜치와 DB 업데이트 번호가 겹치지 않게 나눈다.
+- 안드로이드 릴리스 순서: `versionCode`·`versionName` 올리기 → 커밋·푸시 → `scripts/release-android.ps1` → 올라간 APK의 버전·서명 지문 확인. **푸시를 먼저** 해야 한다(APK는 이 컴퓨터의 파일로 만들고, 태그는 GitHub에 있는 현재 브랜치의 마지막 커밋에 붙음).
+- 릴리스 스크립트는 기본 설명으로 올린다 → 새 기능·업데이트 후 할 일·자동 저장 안내는 `gh release edit <태그> --notes-file <파일>`로 따로 넣는다.
+
+### 개발 컴퓨터(Windows)에서 막힐 때
+
+- PowerShell에서 node를 못 찾으면: `$env:Path = "$env:ProgramFiles\nodejs;$env:Path"`. gh는 `& "$env:ProgramFiles\GitHub CLI\gh.exe"`.
+- git이 github.com 주소를 못 찾으면(DNS): 공용 DNS(예: Cloudflare DNS over HTTPS)에서 github.com의 IP를 받아 `git -c "http.curloptResolve=github.com:443:<IP>" push`. 인증서 검사는 끄지 않는다.
+- PowerShell의 .NET 파일 함수(`[IO.File]` 등)는 현재 폴더가 다를 수 있어 절대 경로를 쓴다.
+- SQL 테스트는 로컬에 Postgres가 없으면 실행할 수 없다 → GitHub Actions 결과로 확인.
+
+## 11. 알려진 문제와 남은 확인 (2026-11-30 기준, 해결되면 지우기)
+
+- **알림 두 번**: 자동 저장하면 "저장했어요" 알림과 새 내역 푸시가 같은 휴대폰에 함께 올 수 있음(내역의 `device_id`는 `pay:<기기ID>`, 푸시 구독의 `device_id`는 웹앱 것이라 같은 기기로 못 알아봄). 아직 고치지 않음.
+- **푸시를 결제로 읽음**: 앱 1.1.0 이하에서는 크롬 이름으로 온 카드 결제일 푸시를 결제 알림으로 읽을 수 있음. 1.1.1은 앱 자신의 알림이라 읽지 않지만, 알림 위임이 안 되어 브라우저 이름으로 오면 남아 있음.
+- **휴대폰에서 아직 확인하지 못함**: 실제 카드 결제의 자동 저장, 1.1.1 푸시가 "가계부" 이름으로 오는지, 게시판 푸시. 카드 알림 설정의 "테스트 알림 보내기"는 자동 저장을 거치지 않고, 알림 설정의 "테스트 알림"은 서버 발송을 거치지 않으므로 이것들로는 확인되지 않는다. 절차는 `docs/integration-checklist.md`.
 
 ## 2026-11-24 추가
 - `hooks/useAppUpdate.js`: 서버 `/`(index.html)를 `x-update-check` 헤더로 받아 메인 빌드 파일(`/assets/...`) 이름을 지금 문서와 비교 → 다르면 `.update-bar`. 화면 복귀(5분 간격 제한)·30분마다·시작 1분 뒤. 개발 서버(빌드 파일 없음)에선 꺼짐
