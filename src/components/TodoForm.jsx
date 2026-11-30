@@ -1,24 +1,58 @@
 import { useState } from 'react';
-import { isDateStr, MAX_MEMO, MAX_TODO } from '../lib/outbox';
-import { SHARED_LABEL, memberColor } from '../lib/members';
+import { isDateStr, isValidTodoRule, MAX_MEMO, MAX_TODO } from '../lib/outbox';
+import { SHARED_LABEL, findMember, memberColor } from '../lib/members';
 import { nextDay } from '../lib/todos';
+import { endOfCount, historyOf, nextOn, streak } from '../lib/todoRepeat';
+import TodoRepeatFields, { newRule } from './TodoRepeatFields';
 import MemoLinks from './MemoLinks';
 
-/** 할 일 추가·수정. onSubmit({ title, due, memberId, memo }), onDelete() */
-export default function TodoForm({ initial, prefill, members = [], defaultMemberId = null, today, onSubmit, onDelete }) {
+/** 할 일 추가·수정. onSubmit({ title, due, memberId, memo, rule }), onDelete() */
+export default function TodoForm({ id, initial, prefill, checks = {}, members = [], defaultMemberId = null, today, onSubmit, onDelete }) {
   const validId = (id) => (id && members.some((m) => m.id === id) ? id : null);
   const [title, setTitle] = useState(initial?.title || prefill?.title || '');
-  const [due, setDue] = useState(initial?.due || '');
+  const [due, setDue] = useState(initial?.due || prefill?.due || '');
   const [memberId, setMemberId] = useState(validId(initial ? initial.memberId : defaultMemberId));
   const [memo, setMemo] = useState(initial?.memo || '');
+  const [rule, setRule] = useState(initial?.rule || null);
   const [error, setError] = useState('');
 
   const submit = (e) => {
     e.preventDefault();
     if (!title.trim()) { setError('할 일을 입력해 주세요.'); return; }
     if (due && !isDateStr(due)) { setError('마감일을 다시 확인해 주세요.'); return; }
-    onSubmit({ title: title.trim(), due: due || null, memberId, memo: memo.trim() });
+    let r = null;
+    if (rule) {
+      if (!due) { setError('반복을 시작할 날짜를 골라 주세요.'); return; }
+      r = { ...rule };
+      if (r.count != null && !(r.count >= 1 && r.count <= 200)) { setError('횟수는 1~200번으로 적어 주세요.'); return; }
+      if (r.freq === 'week' && !r.days.length) { setError('반복할 요일을 골라 주세요.'); return; }
+      if (!isValidTodoRule(r)) { setError('반복 간격이나 끝나는 날을 다시 확인해 주세요.'); return; }
+      if (r.count) r.end = endOfCount(r, due, r.count);
+      const ok = nextOn({ due, rule: { ...r, active: true, from: null } }, due);
+      if ((r.count && !r.end) || !ok) { setError('이 조건으로는 반복되는 날이 없어요. 끝나는 날을 다시 확인해 주세요.'); return; }
+    }
+    onSubmit({ title: title.trim(), due: due || null, memberId, memo: memo.trim(), rule: r });
   };
+
+  const changeFreq = (freq) => {
+    setError('');
+    if (!freq) { setRule(null); return; }
+    const start = due || today;
+    if (!due) setDue(start);
+    if (rule?.freq !== freq) setRule({ ...newRule(freq, start), ...(rule ? { active: rule.active, end: rule.end, count: rule.count, from: rule.from } : {}) });
+  };
+  const changeDue = (v) => {
+    setDue(v); setError('');
+    // 시작일을 따라 정해진 요일·날짜였으면 새 시작일에 맞춤 (새로 만들 때만)
+    if (rule && v && due && !initial?.rule) {
+      const was = newRule(rule.freq, due);
+      const now = newRule(rule.freq, v);
+      if (rule.freq === 'week' && String(was.days) === String(rule.days)) setRule({ ...rule, days: now.days });
+      if (rule.freq === 'month' && was.day === rule.day) setRule({ ...rule, day: now.day });
+    }
+  };
+  const history = initial?.rule && id ? historyOf(id, checks) : [];
+  const run = history.length ? streak(id, initial, checks, today) : 0;
 
   return (
     <form className="form" onSubmit={submit} noValidate>
@@ -28,14 +62,15 @@ export default function TodoForm({ initial, prefill, members = [], defaultMember
           onChange={(e) => { setTitle(e.target.value); setError(''); }} />
       </div>
       <div className="field">
-        <label htmlFor="td-due">마감일 <span style={{ fontWeight: 400 }}>(없어도 돼요)</span></label>
-        <input id="td-due" type="date" value={due} onChange={(e) => { setDue(e.target.value); setError(''); }} />
+        <label htmlFor="td-due">{rule ? '시작일' : <>마감일 <span style={{ fontWeight: 400 }}>(없어도 돼요)</span></>}</label>
+        <input id="td-due" type="date" value={due} onChange={(e) => changeDue(e.target.value)} />
         <div className="chips todo-due">
           {[['오늘', today], ['내일', nextDay(today)], ['없음', '']].map(([label, v]) => (
-            <button key={label} type="button" className="chip" aria-pressed={due === v} onClick={() => { setDue(v); setError(''); }}>{label}</button>
+            <button key={label} type="button" className="chip" aria-pressed={due === v} onClick={() => changeDue(v)}>{label}</button>
           ))}
         </div>
       </div>
+      <TodoRepeatFields rule={rule} due={due} onChange={(r) => { setRule(r); setError(''); }} onFreq={changeFreq} />
       {members.length > 0 && (
         <div className="field">
           <label>담당</label>
@@ -56,6 +91,17 @@ export default function TodoForm({ initial, prefill, members = [], defaultMember
         <input id="td-memo" maxLength={MAX_MEMO} value={memo} onChange={(e) => setMemo(e.target.value)} />
         <MemoLinks text={memo} />
       </div>
+      {history.length > 0 && (
+        <div className="field">
+          <label>최근 기록{run > 1 ? ` · 🔥 ${run}번 연속` : ''}</label>
+          <ul className="todo-history">
+            {history.slice(0, 10).map((c) => (
+              <li key={c.date}><span>{c.date.replace(/-/g, '.')}</span>
+                <span>{c.status === 'skip' ? '건너뜀' : `✓ ${findMember(members, c.by)?.name || ''} 완료`}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="err" aria-live="polite">{error}</div>
       <div className="form-actions">
         {onDelete && <button type="button" className="btn danger" onClick={onDelete}>삭제</button>}

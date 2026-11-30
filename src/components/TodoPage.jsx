@@ -1,98 +1,250 @@
 import { useMemo, useRef, useState } from 'react';
 import { MAX_TODO } from '../lib/outbox';
-import { filterByOwner, findMember, memberColor, SHARED_LABEL } from '../lib/members';
+import { findMember, memberColor, ownerKey, SHARED_LABEL } from '../lib/members';
 import { hasLink } from '../lib/links';
-import { dueLabel, splitTodos, whoToMember } from '../lib/todos';
+import { WEEKDAYS } from '../lib/format';
+import { addDays, dowOf, mondayOf, nextOn, ruleText } from '../lib/todoRepeat';
+import { TODO_VIEWS, addMonths, dueLabel, lateTodos, monthWeeks, splitTodos, todosOn, whoToMember } from '../lib/todos';
 import WhoFilter from './WhoFilter';
 
 const DONE_PAGE = 10;
+const day = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+const dayOfWeek = (d) => WEEKDAYS[dowOf(d)];
+const left = (list) => list.filter((t) => !t.done).length;
 
 /**
- * 할 일 페이지 (023).
- * ready: false 면 023 전 DB (안내만 보이고 적은 것은 기기에 보관)
- * actions: { add(data), openNew(prefill), open(id), toggle(id), remove(id), clearDone(ids), recheck() }
+ * 할 일 페이지 (023, 반복 024). 보기: 전체 / 일 / 주 / 월 (date = 보고 있는 날짜)
+ * ready: false 면 023 전 DB, repeatReady: false 면 024 전 DB (안내만 보이고 적은 것은 기기에 보관)
+ * actions: { add(data), openNew(prefill), open(id), toggle(줄), skip(줄), remove(id), move(줄 목록, 날짜), pause(id), clearDone(ids), recheck() }
  */
-export default function TodoPage({ todos, members, today, ready, who, onWho, actions }) {
+export default function TodoPage({ todos: allTodos, checks, members, today, ready, repeatReady, who, onWho, view, onView, date, onDate, newDue, actions }) {
   const [title, setTitle] = useState('');
   const [shown, setShown] = useState(DONE_PAGE);
   const [showDone, setShowDone] = useState(true);
+  const [moving, setMoving] = useState(null); // 미루기 버튼을 연 줄
   const inputRef = useRef(null);
-  const all = useMemo(() => splitTodos(todos), [todos]);
-  const open = filterByOwner(all.open, members, who);
-  const done = filterByOwner(all.done, members, who);
+  const todos = useMemo(() => (who === 'all' ? allTodos
+    : Object.fromEntries(Object.entries(allTodos).filter(([, t]) => ownerKey(members, t) === who))), [allTodos, members, who]);
+  const all = useMemo(() => splitTodos(todos, checks, today), [todos, checks, today]);
+  const hasRule = Object.values(allTodos).some((t) => t.rule);
 
   const quickAdd = (e) => {
     e.preventDefault();
     const t = title.trim();
-    if (t) { actions.add({ title: t, due: null, memberId: whoToMember(who), memo: '' }); setTitle(''); }
+    if (t) { actions.add({ title: t, due: newDue, memberId: whoToMember(who), memo: '' }); setTitle(''); }
     inputRef.current?.focus();
   };
+  const move = (list, to) => { setMoving(null); actions.move(list, to); };
 
-  const renderRow = (t) => {
+  // dated: 날짜별 화면이라 마감일 표시를 줄임 (지난 것만 표시)
+  const renderRow = (t, dated = false) => {
     const m = findMember(members, t.memberId);
+    const by = t.done && t.repeat ? findMember(members, t.by) : null;
     const due = t.done ? null : dueLabel(t.due, today);
     return (
-      <li key={t.id} className={`shop-row todo-row ${t.done ? 'in-cart' : ''}`}>
+      <li key={t.key} className={`shop-row todo-row ${t.done ? 'in-cart' : ''}`}>
         <button type="button" className="check" role="checkbox" aria-checked={t.done}
-          aria-label={`${t.title} ${t.done ? '다시 할 일로' : '완료'}`} onClick={() => actions.toggle(t.id)}>
-          {t.done && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>}
+          aria-label={`${t.title} ${t.done ? '다시 할 일로' : '완료'}`} onClick={() => actions.toggle(t)}>
+          {t.done && !t.skipped && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>}
+          {t.skipped && '–'}
         </button>
         <button type="button" className="body" onClick={() => actions.open(t.id)} aria-label={`${t.title} 수정`}>
-          <span className="nm">{t.title}</span>
+          <span className="nm">{t.repeat && <span title="반복">🔁 </span>}{t.title}</span>
           <span className="sub">
             {members.length > 0 && <span className="who-badge"><span className="dot" style={{ background: memberColor(m) }} />{m ? m.name : SHARED_LABEL}</span>}
-            {due && <span className={`todo-when ${due.state}`}>{due.text}</span>}
+            {due && (!dated || due.state === 'late') && <span className={`todo-when ${due.state}`}>{due.text}</span>}
+            {t.skipped && <span>건너뜀</span>}
+            {by && !t.skipped && <span>{by.name} 완료</span>}
             {t.memo && <span className="todo-memo">{hasLink(t.memo) ? '🔗 ' : ''}{t.memo}</span>}
           </span>
         </button>
-        <button type="button" className="iconbtn sm del" onClick={() => actions.remove(t.id)} aria-label={`${t.title} 삭제`}>✕</button>
+        <span className="todo-acts">
+          {!t.done && t.repeat && <button type="button" className="linkbtn" onClick={() => actions.skip(t)} aria-label={`${t.title} 건너뛰기`}>건너뛰기</button>}
+          {!t.done && !t.repeat && t.due && t.due <= today && (
+            <button type="button" className="linkbtn" aria-expanded={moving === t.key} aria-label={`${t.title} 미루기`}
+              onClick={() => setMoving(moving === t.key ? null : t.key)}>미루기</button>
+          )}
+          {!t.repeat && <button type="button" className="iconbtn sm del" onClick={() => actions.remove(t.id)} aria-label={`${t.title} 삭제`}>✕</button>}
+        </span>
+        {moving === t.key && !t.done && (
+          <div className="todo-move">
+            {t.due < today && <button type="button" className="chip" onClick={() => move([t], today)}>오늘로</button>}
+            <button type="button" className="chip" onClick={() => move([t], addDays(today, 1))}>내일로</button>
+            <button type="button" className="chip" onClick={() => move([t], addDays(mondayOf(today), 7))}>다음 주 월요일로</button>
+          </div>
+        )}
       </li>
     );
   };
 
+  const list = (items, empty) => (items.length
+    ? <ul className="shop-list">{items.map((t) => renderRow(t, true))}</ul> : <div className="empty-mini">{empty}</div>);
+  const addOn = (d) => <button type="button" className="linkbtn" aria-label={`${day(d)} 할 일 추가`} onClick={() => actions.openNew({ due: d })}>+ 추가</button>;
+
+  const late = view === 'all' ? [] : lateTodos(todos, checks, today);
+  // 지난 할 일: 일·월 보기에서 오늘을 볼 때 위에 모음 (주 보기는 요일별 목록에 이미 보임)
+  const lateBox = late.length > 0 && (
+    <section className="card todo-late">
+      <h2>
+        <span>지난 할 일 {late.length}개</span>
+        {late.some((t) => !t.repeat) && <button type="button" className="linkbtn" onClick={() => move(late.filter((t) => !t.repeat), today)}>모두 오늘로</button>}
+      </h2>
+      {list(late, '')}
+    </section>
+  );
+  const noDue = all.open.filter((t) => !t.due).length;
+  const noDueHint = noDue > 0 && (
+    <button type="button" className="linkbtn todo-nodue" onClick={() => onView('all')}>날짜 없는 할 일 {noDue}개는 전체에서 봐요</button>
+  );
+  const week = mondayOf(date);
+  const range = view === 'day' ? `${day(date)} (${dayOfWeek(date)})`
+    : view === 'week' ? `${day(week)} – ${day(addDays(week, 6))}` : `${date.slice(0, 4)}년 ${Number(date.slice(5, 7))}월`;
+  const step = (n) => onDate(view === 'day' ? addDays(date, n) : view === 'week' ? addDays(date, n * 7) : addMonths(date, n));
+  const dayList = date && view !== 'all' ? todosOn(todos, checks, date) : [];
+
   return (
     <div className="shop todo">
-      {ready === false && (
+      {(ready === false || (repeatReady === false && hasRule)) && (
         <section className="card board-off" role="status">
-          <p className="hint">할 일을 함께 쓰려면 <b>DB 업데이트(023)가 필요해요.</b> Supabase SQL Editor에서 <code>supabase/023_todos.sql</code>을
-            실행해 주세요. 그 전에 적은 할 일은 이 기기에 보관됐다가 자동으로 올라가요.</p>
+          {ready === false ? (
+            <p className="hint">할 일을 함께 쓰려면 <b>DB 업데이트(023)가 필요해요.</b> Supabase SQL Editor에서 <code>supabase/023_todos.sql</code>,
+              이어서 <code>supabase/024_todo_repeat.sql</code>을 실행해 주세요. 그 전에 적은 할 일은 이 기기에 보관됐다가 자동으로 올라가요.</p>
+          ) : (
+            <p className="hint">반복 할 일을 함께 쓰려면 <b>DB 업데이트(024)가 필요해요.</b> Supabase SQL Editor에서 <code>supabase/024_todo_repeat.sql</code>을
+              실행해 주세요. 그 전에 만든 반복 할 일과 완료 표시는 이 기기에 보관됐다가 자동으로 올라가요.</p>
+          )}
           <button type="button" className="btn ghost sm" onClick={actions.recheck}>다시 확인</button>
         </section>
       )}
+      <div className="todo-views" role="group" aria-label="보기">
+        {TODO_VIEWS.map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={view === k} onClick={() => { setMoving(null); onView(k); }}>{label}</button>
+        ))}
+      </div>
       <WhoFilter members={members} who={who} onChange={onWho} />
+      {view !== 'all' && (
+        <div className="todo-nav">
+          <button type="button" className="iconbtn" aria-label="이전" onClick={() => step(-1)}>‹</button>
+          <b aria-live="polite">{range}</b>
+          <button type="button" className="iconbtn" aria-label="다음" onClick={() => step(1)}>›</button>
+          {date !== today && <button type="button" className="linkbtn" onClick={() => onDate(today)}>오늘</button>}
+        </div>
+      )}
 
       <form className="quick-add card" onSubmit={quickAdd} noValidate>
-        <input ref={inputRef} value={title} maxLength={MAX_TODO} placeholder="할 일 (예: 관리비 내기)" aria-label="할 일 이름"
+        <input ref={inputRef} value={title} maxLength={MAX_TODO} aria-label="할 일 이름"
+          placeholder={newDue ? `${newDue === today ? '오늘' : day(newDue)} 할 일` : '할 일 (예: 관리비 내기)'}
           onChange={(e) => setTitle(e.target.value)} />
         <button type="submit" className="btn primary sm">추가</button>
-        <button type="button" className="btn ghost sm" title="마감일·담당·메모까지 입력"
-          onClick={() => { actions.openNew({ title: title.trim() }); setTitle(''); }}>자세히</button>
+        <button type="button" className="btn ghost sm" title="마감일·반복·담당·메모까지 입력"
+          onClick={() => { actions.openNew({ title: title.trim(), due: newDue }); setTitle(''); }}>자세히</button>
       </form>
 
-      <section className="card">
-        <h2>할 일 <span style={{ fontWeight: 500, fontSize: 12.5 }}>{open.length ? `${open.length}개` : ''}</span></h2>
-        {open.length === 0
-          ? <div className="empty-mini">{done.length ? '할 일을 모두 끝냈어요.' : '할 일을 위에서 추가해 보세요.'}</div>
-          : <ul className="shop-list todo-open">{open.map(renderRow)}</ul>}
-      </section>
-
-      {done.length > 0 && (
+      {view === 'month' && (
         <section className="card">
-          <h2>
-            <button type="button" className="linkbtn todo-fold" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
-              {showDone ? '▾' : '▸'} 완료 {done.length}개
-            </button>
-            <button type="button" className="linkbtn danger-text" onClick={() => actions.clearDone(done.map((t) => t.id))}>완료한 것 지우기</button>
-          </h2>
-          {showDone && (
-            <>
-              <ul className="shop-list todo-done">{done.slice(0, shown).map(renderRow)}</ul>
-              {done.length > shown && (
-                <button type="button" className="linkbtn" onClick={() => setShown((n) => n + DONE_PAGE)}>{done.length - shown}개 더 보기</button>
-              )}
-            </>
-          )}
+          <div className="cal-head">{WEEKDAYS.map((w, i) => <div key={w} className={i === 0 ? 'sun' : i === 6 ? 'sat' : ''}>{w}</div>)}</div>
+          {monthWeeks(date.slice(0, 7)).map((w) => (
+            <div className="cal-week" key={w.find(Boolean)}>
+              {w.map((d, i) => {
+                if (!d) return <div key={i} className="cal-cell empty" />;
+                const items = todosOn(todos, checks, d);
+                const n = left(items);
+                return (
+                  <button key={d} type="button" className={`cal-cell todo-cell ${d === today ? 'today' : ''} ${d === date ? 'sel' : ''} ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}
+                    aria-pressed={d === date} aria-label={`${day(d)} 남은 할 일 ${n}개, 끝낸 것 ${items.length - n}개`} onClick={() => onDate(d)}>
+                    <span className="d">{Number(d.slice(8))}</span>
+                    {n > 0 && <span className="n">{n}</span>}
+                    {n === 0 && items.length > 0 && <span className="ok">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </section>
+      )}
+
+      {(view === 'day' || view === 'month') && (
+        <>
+          {date === today && lateBox}
+          <section className="card todo-day">
+            <h2><span>{date === today ? '오늘' : `${day(date)} (${dayOfWeek(date)})`}{left(dayList) ? ` · ${left(dayList)}개 남음` : ''}</span>{addOn(date)}</h2>
+            {list(dayList, '이날 할 일이 없어요.')}
+          </section>
+          {noDueHint}
+        </>
+      )}
+
+      {view === 'week' && (
+        <>
+          {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => {
+            const items = todosOn(todos, checks, d);
+            return (
+              <section key={d} className={`card todo-weekday ${d === today ? 'today' : ''}`} data-date={d}>
+                <h2><span>{dayOfWeek(d)} · {day(d)}{d === today ? ' (오늘)' : ''}{left(items) ? ` · ${left(items)}개 남음` : ''}</span>{addOn(d)}</h2>
+                {items.length > 0 && list(items, '')}
+              </section>
+            );
+          })}
+          {late.some((t) => t.due < week) && week === mondayOf(today) && (
+            <button type="button" className="linkbtn todo-nodue" onClick={() => onView('all')}>지난주까지 남은 할 일 {late.filter((t) => t.due < week).length}개는 전체에서 봐요</button>
+          )}
+          {noDueHint}
+        </>
+      )}
+
+      {view === 'all' && (
+        <>
+          <section className="card">
+            <h2>할 일 <span style={{ fontWeight: 500, fontSize: 12.5 }}>{all.open.length ? `${all.open.length}개` : ''}</span></h2>
+            {all.open.length === 0
+              ? <div className="empty-mini">{all.done.length ? '할 일을 모두 끝냈어요.' : '할 일을 위에서 추가해 보세요.'}</div>
+              : <ul className="shop-list todo-open">{all.open.map((t) => renderRow(t))}</ul>}
+          </section>
+
+          {all.rules.length > 0 && (
+            <section className="card">
+              <h2>🔁 반복 할 일 <span style={{ fontWeight: 500, fontSize: 12.5 }}>{all.rules.length}개</span></h2>
+              <ul className="shop-list todo-rules">
+                {all.rules.map((t) => {
+                  const next = nextOn(t, addDays(today, 1));
+                  const ended = !!t.rule.end && t.rule.end < today;
+                  return (
+                    <li key={t.id} className={`todo-rule ${t.rule.active && !ended ? '' : 'off'}`}>
+                      <button type="button" className="body" onClick={() => actions.open(t.id)} aria-label={`${t.title} 반복 수정`}>
+                        <span className="nm">{t.title}</span>
+                        <span className="sub">{ruleText(t.rule, t.due)}
+                          {ended ? ' · 끝남' : !t.rule.active ? ' · 멈춤' : next ? ` · 다음 ${day(next)}` : ''}
+                          {t.streak > 1 && ` · 🔥 ${t.streak}번 연속`}</span>
+                      </button>
+                      {!ended && <button type="button" className="linkbtn" onClick={() => actions.pause(t.id)}>{t.rule.active ? '멈추기' : '다시 시작'}</button>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {all.done.length > 0 && (
+            <section className="card">
+              <h2>
+                <button type="button" className="linkbtn todo-fold" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
+                  {showDone ? '▾' : '▸'} 완료 {all.done.length}개
+                </button>
+                {all.done.some((t) => !t.repeat) && (
+                  <button type="button" className="linkbtn danger-text" onClick={() => actions.clearDone(all.done.filter((t) => !t.repeat).map((t) => t.id))}>완료한 것 지우기</button>
+                )}
+              </h2>
+              {showDone && (
+                <>
+                  <ul className="shop-list todo-done">{all.done.slice(0, shown).map((t) => renderRow(t))}</ul>
+                  {all.done.length > shown && (
+                    <button type="button" className="linkbtn" onClick={() => setShown((n) => n + DONE_PAGE)}>{all.done.length - shown}개 더 보기</button>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </>
       )}
     </div>
   );

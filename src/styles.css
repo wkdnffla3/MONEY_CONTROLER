@@ -897,3 +897,37 @@ body:has(.cart-bar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 /* 탭 6개: 아주 좁은 화면에서는 옆으로 밀어 보기 (화면 전체는 넘치지 않게) */
 @media (max-width:480px){ .nav-tabs{overflow-x:auto;scrollbar-width:none} .nav-tabs button{padding-inline:2px} }
 @media (max-width:380px){ .nav-tabs{padding:3px;gap:1px} .nav-tabs button{font-size:13px;padding-inline:0;gap:2px} .nav-tabs .badge{font-size:10.5px;padding:0 4px;line-height:16px} }
+
+/* ---- 할 일: 일·주·월 보기, 반복 (024) ---- */
+.todo-views{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:3px}
+.todo-views button{padding:7px 0;border-radius:9px;font-weight:600;font-size:14px;color:var(--muted)}
+.todo-views button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.todo .who-filter{margin:0}
+.todo-nav{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.todo-nav b{min-width:130px;text-align:center;font-size:15px}
+.todo-nav .iconbtn{font-size:20px}
+.todo-row{grid-template-columns:30px minmax(0,1fr) auto}
+.todo-acts{display:flex;align-items:center;gap:2px}
+.todo-acts .linkbtn{white-space:nowrap}
+.todo-move{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding-left:40px}
+.todo-row .sub{flex-wrap:wrap}
+.todo-row .sub .todo-memo{min-width:60px;max-width:100%}
+.todo-weekday.today{border-color:var(--accent)}
+.todo-weekday h2:last-child{margin-bottom:0}
+.todo-nodue{justify-self:start}
+.todo-cell{min-height:48px;min-width:0;width:100%}
+.todo-cell .n{margin-top:auto;align-self:flex-end;font-size:11px;font-weight:700;background:var(--accent);color:var(--on-accent);border-radius:99px;padding:0 6px;line-height:16px}
+.todo-cell .ok{margin-top:auto;align-self:flex-end;font-size:12px;color:var(--accent);font-weight:700}
+.todo-rule{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.todo-rule:last-child{border-bottom:0}
+.todo-rule .body{flex:1;min-width:0;text-align:left;display:grid;gap:1px}
+.todo-rule .nm{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.todo-rule .sub{font-size:12px;color:var(--muted)}
+.todo-rule .linkbtn{white-space:nowrap}
+.todo-rule.off .nm{color:var(--muted)}
+.todo-repeat{display:grid;gap:8px}
+.todo-every{display:flex;align-items:center;gap:8px;font-size:14px}
+.todo-every input{width:84px!important;text-align:center}
+.todo-dow{min-width:38px;justify-content:center;padding-inline:8px}
+.todo-history{list-style:none;display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.todo-history li{display:flex;justify-content:space-between;gap:8px}

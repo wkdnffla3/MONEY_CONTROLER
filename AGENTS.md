@@ -46,7 +46,7 @@ src/
 public/sw.js             서비스워커: 화면 network-first, 빌드 파일 cache-first(설치 때 나뉜 화면 파일까지 import를 따라가 모두 저장), push / notificationclick
 src/lib/lazyScreens.js   첫 화면에 필요 없는 화면 목록(React.lazy) + 한가할 때 미리 받기
 src/components/ScreenBoundary.jsx  나뉜 화면 불러오는 중 표시 / 실패 시 "새 버전·새로고침" 안내
-supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~023 내용 포함 · 009·018 예약은 따로)
+supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~024 내용 포함 · 009·018 예약은 따로)
 supabase/00N_*.sql       기존 DB용 업데이트 (번호 순서대로, 여러 번 실행해도 안전하게 작성)
 supabase/functions/push-notify/index.ts   웹 푸시 발송 Edge Function (Deno)
 supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 저장 Edge Function (연결 키 x-pay-token, --no-verify-jwt)
@@ -119,6 +119,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 카드 알림 자동 저장 (020) | 안드로이드 앱이 무작위 연결 키(64자 16진수, `PayLink.newToken`)를 만들어 웹앱을 `#paylink=<키>`로 엶 → App이 키를 주소에서 지우고 시트 `PayDevices`(lazy) 확인 양식(기기 이름·누가) → `create_pay_device`(서버엔 sha256 해시만, 계정당 5대) → 앱이 `ping`으로 확인하면 연결 완료. 결제 알림 → `AutoSaver` → Edge Function `pay-save`(`x-pay-token`, `pay_device_auth`는 service_role 전용·하루 200건, 가계부는 그때 계정의 지금 가계부) → `_shared/payText.js`로 읽고 `payTxId`(웹앱 "바로 기록"과 같은 ID)로 insert, `device_id`=`pay:<기기ID>`, 예전 카테고리·카드·기기의 사람. `exists`면 조용히, `skip`(취소·금액 없음)·429·오류면 "기록할까요?"로, 401이면 연결 지우고 안내, 인터넷 없음은 보관 후 `PayJobService`. 되돌리기 = `undo`(그 기기 `device_id`인 줄만 → 웹앱에서 고친 내역은 안 지움). 서버 함수 주소는 웹앱 빌드가 만드는 `/ledger-config.json`(`vite.config.js`, 공개 `VITE_SUPABASE_URL`만). 변경 기록의 actor 없음 + `pay-` = "카드 알림 자동 저장". 020은 선택(schemaNeed 대상 아님, `PayDevices`가 안내) |
 | 게시판 알림 대상 (022) | **쓴 기기만 제외**(댓글은 예전처럼 쓴 계정의 모든 기기 제외). push-notify: `device_id`가 같고 그 구독의 계정이 쓴 사람일 때만 제외(남의 기기 ID로 알림을 막지 못하게). 앱 안 배너: `useBoard` `fromHere`(`isOwn` 또는 `device_id` 같음, 값이 없으면 내 계정 글 전부) |
 | 할 일 (023) | 장보기처럼 오프라인 우선: 작업 `todo`·`todoDel`(대상 키 `todo:ID`, `isValidTodo`), 상태 `ledger.todos` `{ title(100자), memo, due, memberId(담당), done, doneAt, createdAt }`. 버전 확인은 017 방식(`base`, 충돌 알림), 트리거는 023이 따로 가짐(`bump_todo_version`, 017 없이도 실행됨). 023 전이면 `todosTable` false → 할 일 화면에만 안내(schemaNeed 대상 아님), 작업은 보관했다가 올림. 실시간은 테이블이 있는 걸 확인한 뒤 **별도 채널**로 구독(없는 테이블을 구독하면 같은 채널이 모두 실패). 완료한 것은 아래 따로, 삭제·완료한 것 지우기는 되돌리기. 푸시·반복 없음, 백업·변경 기록에 안 들어감. 정렬·마감 표시는 `lib/todos.js` |
+| 할 일 보기·반복 (024) | 보기 전체/일/주/월(기기별 localStorage `ledger.todoView`, 주는 월~일, 월 달력은 일요일부터). 보고 있는 날짜가 새 할 일의 마감일. 반복은 **날짜마다 줄을 만들지 않고** `todos.rule`(jsonb, 시작일 = `due`) 하나 + 처리한 날짜만 `todo_checks`(고정 ID `tc-<할 일ID>-<날짜>`, done/skip, 작업 `todoCheck`·`todoCheckDel`, 버전 확인 없이 upsert, 최근 400일만 받음). 날짜 계산은 `lib/todoRepeat.js`. "지금 할 차례"는 오늘까지의 가장 최근 반복일 하나(`pendingDate`) → 안 해도 쌓이지 않음. 횟수까지는 저장할 때 `end`로 바꿈. 다시 시작하거나 날짜 규칙을 고치면 `rule.from`=오늘(지난날이 밀린 것으로 안 보이게). 규칙 줄의 `done`은 안 씀. 할 일을 지워도 기록은 남겨 되돌리면 이어지고, 30일 지나면 DB 트리거가 가끔 정리. 024 전이면 `repeatReady` false → 반복이 있을 때만 화면에 안내, 작업은 보관(보통 할 일은 rule 칸을 빼고 저장). 실시간은 별도 채널 |
 | 게시판 (021) | 온라인 전용(보낼 목록 안 거침, 백업·변경 기록 제외). `useBoard`: 글 전체는 게시판을 열었을 때만 `fetchAll`, 그 밖엔 테이블이 있는지 한 줄만 조회해 있으면 실시간 구독(021 전이면 구독 안 함). 서버 저장 뒤 화면 반영 → 실패하면 쓴 글이 입력칸에 남음, ID는 클라이언트가 만들어 다시 눌러도 하나(23505면 update). 글·의견 수정·삭제는 쓴 사람만(RLS `author = auth.uid()`), 고칠 수 있는 칸은 title·body만(칸 권한), 시각은 트리거 `board_stamp`. 주제 삭제 시 의견도 삭제(FK cascade, `(post_id, user_id)`로 같은 가계부만). 쓴 사람 이름은 댓글과 같음(`App.commentAuthor`, push-notify `AUTHORED`). 실시간 UPDATE는 바뀌지 않은 긴 칸이 null로 올 수 있어 `upsertRow`가 값 있는 칸만 덮어씀. 알림 종류 `board`(앱 안 배너 + 웹훅 `board_posts`·`board_comments`를 추가하면 푸시), 누르면 `/#board/<글ID>`. 선택 업데이트(schemaNeed 대상 아님, `BoardPage`가 안내). 게시판에선 FAB 없음(목록 위 "새 주제") |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
@@ -148,6 +149,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 007_notifications | `device_id`, `push_subscriptions` | 006 |
 | 008_sharing_favorites | 공유(참여자·초대·RLS 변경·함수), `favorites`, 푸시 구독 `account_id` | 007 |
 | 009_report_schedule | 리포트 예약 (선택, 프로젝트ID·비밀 값을 채워서 실행) | 008, 함수 배포 |
+| 024_todo_repeat | 반복 할 일: `todos.rule`, `todo_checks` + RLS + 정리 트리거 + 실시간. 선택(schemaNeed 대상 아님, `TodoPage`가 안내) | 023 |
 | 023_todos | 할 일 `todos`(제목 100·메모 200자) + RLS(`current_ledger()`) + 자체 버전 트리거 + 실시간. 선택(schemaNeed 대상 아님, `TodoPage`가 안내) | 008 |
 | 022_board_device | 게시판 글·의견의 쓴 기기 `device_id`(쓴 뒤 못 바꿈). 알림에서 쓴 기기만 빼기. 선택(schemaNeed 대상 아님): 앱은 칸이 없으면 빼고 저장, 함수는 값이 없으면 쓴 계정의 모든 기기 제외 | 021 |
 | 021_board | 게시판 `board_posts`(제목 60·내용 2000자)·`board_comments`(500자) + RLS(읽기·쓰기 = `current_ledger()`, 수정·삭제 = 쓴 사람) + 칸 권한 + `board_stamp` 트리거 + 실시간. 선택(schemaNeed 대상 아님) | 008 |
@@ -172,7 +174,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 - `tests/unit`: 순수 함수.
 - `tests/edge`: Edge Function을 esbuild로 묶어 Node에서 가짜 web-push·DB로 실행.
 - `tests/e2e`: `src/`를 esbuild로 묶되 `@supabase/supabase-js`만 `fake-supabase.js`로 바꾼 앱을 Playwright(크로미움)로 조작. 화면 구성, 메모·링크·자정, 오프라인·재전송·중복 방지, 카테고리 이름 변경, 011 전 DB 보관, 공유 참여, 댓글, 게시판, 할 일, 변경 기록·되살리기, 서비스 워커 오프라인.
-- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020)·게시판(021·022)·할 일(023).
+- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020)·게시판(021·022)·할 일(023·024).
 - 바꿀 때 같이 고칠 것: 새 DB 칸·테이블 → `fake-supabase.js`의 `MISSING`/`tableMissing`와 SQL 테스트. 화면 문구·클래스 이름 → e2e 선택자. 새 마이그레이션 → `run.mjs`의 `SUITES`.
 - **아직 실제 Supabase 클라우드 위에서의 통합 점검은 자동화하지 않았다.** 크게 바꾼 뒤에는 `docs/integration-checklist.md`(계정 두 개·기기 두 대로 공유·댓글·푸시·오프라인 입력 등)를 직접 확인하길 권한다. 새 기능을 만들면 이 체크리스트에도 확인 항목을 추가한다.
 

@@ -202,6 +202,23 @@ export function isValidItem(i) {
 
 /** 할 일 (023) */
 export const MAX_TODO = 100;
+/** 반복 규칙 (024, lib/todoRepeat.js) */
+export const MAX_EVERY = { day: 99, week: 12, month: 12, year: 10 };
+export function isValidTodoRule(r) {
+  const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if (!r || typeof r !== 'object' || Array.isArray(r) || !Object.hasOwn(MAX_EVERY, r.freq) || !int(r.every, 1, MAX_EVERY[r.freq])) return false;
+  if (typeof r.active !== 'boolean' || !(r.end == null || isDateStr(r.end)) || !(r.from == null || isDateStr(r.from))) return false;
+  if (!(r.count == null || int(r.count, 1, 200))) return false;
+  if (r.freq === 'week') return Array.isArray(r.days) && r.days.length >= 1 && r.days.length <= 7 && new Set(r.days).size === r.days.length && r.days.every((d) => int(d, 0, 6));
+  if (r.freq === 'month') return r.nth == null ? int(r.day, 1, 31) : int(r.nth, 1, 5) && int(r.dow, 0, 6);
+  return true;
+}
+/** 반복 할 일의 날짜별 기록 */
+export function isValidTodoCheck(c) {
+  return !!c && typeof c === 'object' && isStr(c.todoId, 64) && isDateStr(c.date)
+    && (c.status === 'done' || c.status === 'skip')
+    && (c.by == null || isStr(c.by, 64)) && Number.isSafeInteger(c.at) && c.at >= 0;
+}
 export function isValidTodo(t) {
   const isTime = (v) => Number.isSafeInteger(v) && v >= 0;
   return !!t && typeof t === 'object'
@@ -211,7 +228,8 @@ export function isValidTodo(t) {
     && (t.memberId == null || isStr(t.memberId, 64))
     && typeof t.done === 'boolean'
     && (t.doneAt == null || isTime(t.doneAt))
-    && isTime(t.createdAt);
+    && isTime(t.createdAt)
+    && (t.rule == null || (isDateStr(t.due) && isValidTodoRule(t.rule)));
 }
 
 export function isValidOp(o) {
@@ -224,6 +242,8 @@ export function isValidOp(o) {
   if (o.kind === 'itemDel') return isStr(o.id, 64);
   if (o.kind === 'todo') return isStr(o.id, 64) && isValidTodo(o.data);
   if (o.kind === 'todoDel') return isStr(o.id, 64);
+  if (o.kind === 'todoCheck') return isStr(o.id, 80) && isValidTodoCheck(o.data);
+  if (o.kind === 'todoCheckDel') return isStr(o.id, 80);
   // 카테고리 이름 변경: 서버에서 한 번에 바꿈 (내역마다 따로 보내지 않음)
   if (o.kind === 'renameCat') return (o.type === 'expense' || o.type === 'income') && isStr(o.from, 20) && isStr(o.to, 20) && o.from !== o.to;
   if (isSetting(o.kind)) return SETTINGS[o.kind].valid(o.value);
@@ -271,7 +291,9 @@ export const readCache = (uid) => {
     ? Object.fromEntries(Object.entries(c.items).filter(([id, i]) => isStr(id, 64) && isValidItem(i))) : {};
   const todos = c.todos && typeof c.todos === 'object'
     ? Object.fromEntries(Object.entries(c.todos).filter(([id, t]) => isStr(id, 64) && isValidTodo(t))) : {};
-  const out = { tx, items, todos };
+  const todoChecks = c.todoChecks && typeof c.todoChecks === 'object'
+    ? Object.fromEntries(Object.entries(c.todoChecks).filter(([id, x]) => isStr(id, 80) && isValidTodoCheck(x))) : {};
+  const out = { tx, items, todos, todoChecks };
   for (const k of Object.keys(SETTINGS)) out[k] = cleanSetting(k, c[k]);
   // 서버 버전 표(017): 앱을 다시 열어 오프라인으로 고쳐도 "본 버전" 기준으로 확인되게 같이 보관
   if (c._ver && typeof c._ver === 'object' && !Array.isArray(c._ver)) {
@@ -282,12 +304,12 @@ export const readCache = (uid) => {
 export const writeCache = (uid, state, remember) => {
   const kind = remember ? 'local' : 'session';
   remove(cKey(uid));
-  const data = { tx: state.tx, items: state.items, todos: state.todos, savedAt: Date.now() };
+  const data = { tx: state.tx, items: state.items, todos: state.todos, todoChecks: state.todoChecks, savedAt: Date.now() };
   for (const k of Object.keys(SETTINGS)) data[k] = state[k];
   if (state._ver) data._ver = state._ver;
   return write(cKey(uid), data, kind);
 };
-export const EMPTY_STATE = Object.freeze({ tx: {}, items: {}, todos: {}, ...Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, d.empty])) });
+export const EMPTY_STATE = Object.freeze({ tx: {}, items: {}, todos: {}, todoChecks: {}, ...Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, d.empty])) });
 
 /** 로그아웃 시 이 기기에서 해당 사용자의 가계부 데이터 삭제 */
 export const clearUserData = (uid) => { remove(cKey(uid)); remove(qKey(uid)); };
@@ -299,6 +321,7 @@ export const clearUserData = (uid) => { remove(cKey(uid)); remove(qKey(uid)); };
 // 이름 변경은 순서대로 모두 실행돼야 해서(가→나 다음 나→다) 합치지 않음
 const targetKey = (o) => (isSetting(o.kind) ? `set:${o.kind}`
   : o.kind === 'renameCat' ? `rename:${o.opId}`
+  : o.kind === 'todoCheck' || o.kind === 'todoCheckDel' ? `check:${o.id}`
   : o.kind === 'todo' || o.kind === 'todoDel' ? `todo:${o.id}`
   : o.kind === 'item' || o.kind === 'itemDel' ? `item:${o.id}` : `tx:${o.id}`);
 export const sameTarget = (a, b) => targetKey(a) === targetKey(b);
@@ -353,7 +376,7 @@ export const removeOp = (queue, opId) => queue.filter((o) => o.opId !== opId);
 
 /** 서버에서 받은 상태 { tx, budget, members, ... } 위에 아직 못 보낸 작업을 덮어서 화면용 상태를 만듦 */
 export function applyQueue(state, queue) {
-  const next = { ...EMPTY_STATE, ...state, tx: { ...state.tx }, items: { ...(state.items || {}) }, todos: { ...(state.todos || {}) } };
+  const next = { ...EMPTY_STATE, ...state, tx: { ...state.tx }, items: { ...(state.items || {}) }, todos: { ...(state.todos || {}) }, todoChecks: { ...(state.todoChecks || {}) } };
   for (const op of queue) {
     if (op.kind === 'upsert') next.tx[op.id] = op.data;
     else if (op.kind === 'delete') delete next.tx[op.id];
@@ -361,6 +384,8 @@ export function applyQueue(state, queue) {
     else if (op.kind === 'itemDel') delete next.items[op.id];
     else if (op.kind === 'todo') next.todos[op.id] = op.data;
     else if (op.kind === 'todoDel') delete next.todos[op.id];
+    else if (op.kind === 'todoCheck') next.todoChecks[op.id] = op.data;
+    else if (op.kind === 'todoCheckDel') delete next.todoChecks[op.id];
     else if (op.kind === 'renameCat') {
       for (const [id, t] of Object.entries(next.tx)) {
         if (t.type === op.type && t.category === op.from) next.tx[id] = { ...t, category: op.to };
