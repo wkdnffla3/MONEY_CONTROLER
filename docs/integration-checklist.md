@@ -22,7 +22,7 @@
 - [ ] Edge Functions: `push-notify`가 최신으로 배포됨 (`supabase functions deploy push-notify --no-verify-jwt`)
 - [ ] 함수 비밀 값: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `WEBHOOK_SECRET`
 - [ ] Database Webhooks 3개(INSERT): `transactions`, `shopping_items`, `tx_comments` → `push-notify`, 헤더 `x-webhook-secret`
-- [ ] (할 일을 쓰면) `023_todos.sql`·`024_todo_repeat.sql` 실행
+- [ ] (할 일을 쓰면) `023_todos.sql`·`024_todo_repeat.sql`·`025_todo_pay_backup.sql` 실행, 아침 푸시까지 쓰면 push-notify 재배포 + `026_todo_push_schedule.sql`
 - [ ] (게시판을 쓰면) `021_board.sql`·`022_board_device.sql` 실행, 푸시까지 받으려면 Database Webhooks에 `board_posts`, `board_comments`(INSERT) 추가
 - [ ] (리포트를 쓰면) `009_report_schedule.sql` 실행, Database → Cron Jobs에 `ledger-weekly-report`·`ledger-monthly-report`가 있음
 - [ ] Vercel 환경 변수: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`
@@ -103,6 +103,12 @@
 - [ ] A가 반복 할 일을 완료·건너뛰기·되돌리기 → B 화면에 새로고침 없이 반영, 누가 했는지 보임
 - [ ] 두 기기에서 같은 날 반복 할 일을 동시에 완료 → 기록 한 줄
 - [ ] 매일 할 일을 하루 안 하고 자정이 지나면 새 날짜 하나만 보임
+- [ ] 앱을 열면 오늘·지난 할 일 알림이 하루 한 번, 누르면 할 일 탭
+- [ ] (026) 알림 시각을 지금 시로 바꾸고 앱을 닫은 뒤 `select public.send_todo_push();` → 푸시, 누르면 할 일 탭. 다른 시각·끈 기기에는 안 옴
+- [ ] (026) 두 사람 휴대폰에 각자 사람을 정해 두면 각자 것과 공동만 옴
+- [ ] 월 보기에 카드 결제일·반복 지출이 보이고, 반복 지출이 기록된 뒤에는 사라짐
+- [ ] (025) 가계부 기록을 켠 할 일 완료 → 채워진 입력창 → 저장. 두 기기에서 완료해도 내역 한 건
+- [ ] (025) 백업 받기 → 할 일 삭제 → 복원하면 할 일·반복 기록이 돌아옴
 - [ ] 좁은 휴대폰에서 탭 6개가 한 줄, 마감이 지난 할 일 수가 탭에 보임
 
 ## 7. 푸시 알림 (휴대폰, 앱을 닫거나 다른 앱을 보는 상태)

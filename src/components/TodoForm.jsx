@@ -4,9 +4,12 @@ import { SHARED_LABEL, findMember, memberColor } from '../lib/members';
 import { nextDay } from '../lib/todos';
 import { endOfCount, historyOf, nextOn, streak } from '../lib/todoRepeat';
 import TodoRepeatFields, { newRule } from './TodoRepeatFields';
+import { useCategories } from '../lib/categories';
+import { useFormData } from '../lib/formData';
+import { formatAmountInput, parseAmount } from '../lib/format';
 import MemoLinks from './MemoLinks';
 
-/** 할 일 추가·수정. onSubmit({ title, due, memberId, memo, rule }), onDelete() */
+/** 할 일 추가·수정. onSubmit({ title, due, memberId, memo, rule, pay }), onDelete() */
 export default function TodoForm({ id, initial, prefill, checks = {}, members = [], defaultMemberId = null, today, onSubmit, onDelete }) {
   const validId = (id) => (id && members.some((m) => m.id === id) ? id : null);
   const [title, setTitle] = useState(initial?.title || prefill?.title || '');
@@ -14,6 +17,10 @@ export default function TodoForm({ id, initial, prefill, checks = {}, members = 
   const [memberId, setMemberId] = useState(validId(initial ? initial.memberId : defaultMemberId));
   const [memo, setMemo] = useState(initial?.memo || '');
   const [rule, setRule] = useState(initial?.rule || null);
+  const [pay, setPay] = useState(initial?.pay || null); // 완료하면 가계부에 기록 (025)
+  const cats = useCategories().expense;
+  const { cards } = useFormData();
+  const payCats = pay && !cats.some((c) => c.name === pay.category) ? [...cats, { name: pay.category, icon: '📦' }] : cats;
   const [error, setError] = useState('');
 
   const submit = (e) => {
@@ -31,7 +38,8 @@ export default function TodoForm({ id, initial, prefill, checks = {}, members = 
       const ok = nextOn({ due, rule: { ...r, active: true, from: null } }, due);
       if ((r.count && !r.end) || !ok) { setError('이 조건으로는 반복되는 날이 없어요. 끝나는 날을 다시 확인해 주세요.'); return; }
     }
-    onSubmit({ title: title.trim(), due: due || null, memberId, memo: memo.trim(), rule: r });
+    onSubmit({ title: title.trim(), due: due || null, memberId, memo: memo.trim(), rule: r,
+      pay: pay ? { ...pay, cardId: cards.some((c) => c.id === pay.cardId) ? pay.cardId : null } : null });
   };
 
   const changeFreq = (freq) => {
@@ -86,6 +94,33 @@ export default function TodoForm({ id, initial, prefill, checks = {}, members = 
           </div>
         </div>
       )}
+      <div className="field todo-pay">
+        <label className="check">
+          <input type="checkbox" checked={!!pay} onChange={(e) => setPay(e.target.checked ? { amount: 0, category: cats[0].name, cardId: null } : null)} />
+          완료하면 가계부에 기록
+        </label>
+        {pay && (
+          <>
+            <div className="amount-input sm">
+              <input inputMode="numeric" aria-label="기록할 금액" placeholder="그때 입력" value={pay.amount ? formatAmountInput(pay.amount) : ''}
+                onChange={(e) => setPay({ ...pay, amount: parseAmount(formatAmountInput(parseAmount(e.target.value))) || 0 })} />
+              <span>원</span>
+            </div>
+            <div className="row2">
+              <select className="select sm" aria-label="기록할 카테고리" value={pay.category} onChange={(e) => setPay({ ...pay, category: e.target.value })}>
+                {payCats.map((c) => <option key={c.name} value={c.name}>{c.icon} {c.name}</option>)}
+              </select>
+              {cards.length > 0 && (
+                <select className="select sm" aria-label="기록할 결제수단" value={cards.some((c) => c.id === pay.cardId) ? pay.cardId : ''} onChange={(e) => setPay({ ...pay, cardId: e.target.value || null })}>
+                  <option value="">현금·체크카드</option>
+                  {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
+            </div>
+            <p className="hint">완료를 누르면 채워진 지출 입력창이 열려요. 저장은 직접 눌러요.</p>
+          </>
+        )}
+      </div>
       <div className="field">
         <label htmlFor="td-memo">메모</label>
         <input id="td-memo" maxLength={MAX_MEMO} value={memo} onChange={(e) => setMemo(e.target.value)} />

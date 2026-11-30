@@ -64,6 +64,10 @@ const SUITES = [
   { name: 'todo-repeat', files: [schema, 'todo-repeat.test.sql'], vars: { migration: mig('024_todo_repeat.sql'), mig023: mig('023_todos.sql') } },
   // 이미 쓰던 DB(011 전)에 023 → 024 만 덧붙인 경우
   { name: 'todo-repeat-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('023_todos.sql'), mig('024_todo_repeat.sql'), 'todo-repeat.test.sql'], vars: { migration: mig('024_todo_repeat.sql'), mig023: mig('023_todos.sql') } },
+  { name: 'todo-pay', files: [schema, 'todo-pay.test.sql'], vars: { migration: mig('025_todo_pay_backup.sql') } },
+  // 이미 쓰던 DB(011 전)에 023 → 024 → 025 만 덧붙인 경우
+  { name: 'todo-pay-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), ...['023_todos.sql', '024_todo_repeat.sql', '025_todo_pay_backup.sql'].map(mig), 'todo-pay.test.sql'], vars: { migration: mig('025_todo_pay_backup.sql') } },
+  { name: 'todo-push', files: [schema, noExt('009_report_schedule.sql'), noExt('026_todo_push_schedule.sql'), 'todo-push.test.sql'], vars: { migration: noExt('026_todo_push_schedule.sql') } },
   { name: 'card-due', files: [schema, noExt('009_report_schedule.sql'), noExt('018_card_due_schedule.sql'), 'card-due.test.sql'], vars: { migration: noExt('018_card_due_schedule.sql') } },
 ];
 

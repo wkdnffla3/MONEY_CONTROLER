@@ -11,7 +11,7 @@ const view = { ...EMPTY_STATE, tx: { a: t(), b: t({ amount: 2000, date: '2026-09
 // 1. 만들고 다시 읽으면 그대로
 const b = buildBackup(view, { ledgerId: 'L1', exportedAt: new Date('2026-11-17T08:00:00Z') });
 assert.equal(b.format, 'ledger-backup');
-assert.deepEqual(b.counts, { transactions: 2, items: 1 });
+assert.deepEqual(b.counts, { transactions: 2, items: 1, todos: 0 });
 assert.deepEqual(b.transactions.map((x) => x.id), ['b', 'a']); // 날짜순
 assert.equal(b.settings.budget, 300000);
 const p = parseBackup(JSON.stringify(b));
@@ -19,7 +19,7 @@ assert.ok(p.ok);
 assert.equal(p.backup.ledgerId, 'L1');
 assert.deepEqual(Object.fromEntries(p.backup.tx), view.tx);
 assert.deepEqual(Object.fromEntries(p.backup.items), view.items);
-assert.deepEqual(p.invalid, { tx: 0, items: 0, settings: [] });
+assert.deepEqual(p.invalid, { tx: 0, items: 0, todos: 0, settings: [] });
 assert.ok(parseBackup('﻿' + JSON.stringify(b)).ok); // BOM 붙은 파일
 assert.match(backupFileName(new Date(2026, 0, 5)), /^가계부-백업-2026-01-05\.json$/);
 
@@ -27,7 +27,7 @@ assert.match(backupFileName(new Date(2026, 0, 5)), /^가계부-백업-2026-01-05
 assert.match(parseBackup('').error, /빈 파일/);
 assert.match(parseBackup('a,b\n1,2').error, /JSON/);
 assert.match(parseBackup('{"format":"other"}').error, /백업 파일이 아니에요/);
-assert.match(parseBackup('{"format":"ledger-backup","version":2}').error, /새로운 버전/);
+assert.match(parseBackup('{"format":"ledger-backup","version":3}').error, /새로운 버전/);
 assert.match(parseBackup('{"format":"ledger-backup"}').error, /형식을 알 수 없어요/);
 
 // 3. 잘못된 줄은 버리고 개수만 (조작된 값이 안 들어가게), 알 수 없는 칸은 버림, 같은 ID는 마지막 것
@@ -45,13 +45,13 @@ assert.ok(evil.ok);
 assert.deepEqual(evil.backup.tx.map(([id]) => id), ['ok']);
 assert.equal(evil.backup.tx[0][1].amount, 5);
 assert.ok(!('user_id' in evil.backup.tx[0][1]) && !('hacked' in evil.backup.tx[0][1]));
-assert.deepEqual(evil.invalid, { tx: 5, items: 1, settings: ['budget'] });
+assert.deepEqual(evil.invalid, { tx: 5, items: 1, todos: 0, settings: ['budget'] });
 assert.deepEqual(Object.keys(evil.backup.settings), ['members']);
 
 // 4. 복원 계획: 빠진 것만 / 덮어쓰기
 const now = { ...EMPTY_STATE, tx: { a: t({ amount: 999 }) }, items: {} };
 let plan = planRestore(p.backup, now, { overwrite: false });
-assert.deepEqual(plan.count, { txNew: 1, txSame: 0, txChanged: 1, itemsNew: 1, itemsSame: 0, itemsChanged: 0 });
+assert.deepEqual(plan.count, { txNew: 1, txSame: 0, txChanged: 1, itemsNew: 1, itemsSame: 0, itemsChanged: 0, todosNew: 0, todosSame: 0, todosChanged: 0 });
 assert.deepEqual(plan.tx.map(([id]) => id), ['b']);
 plan = planRestore(p.backup, now, { overwrite: true });
 assert.deepEqual(plan.tx.map(([id]) => id).sort(), ['a', 'b']);

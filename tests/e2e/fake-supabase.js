@@ -26,6 +26,8 @@ const NO21=()=>LV()>0||!!sessionStorage.getItem('__no021');
 const NO23=()=>LV()>0||!!sessionStorage.getItem('__no023');
 // 024(반복 할 일): sessionStorage '__no024' 이거나 023 전이면 todos.rule 칸·todo_checks 테이블 없음
 const NO24=()=>NO23()||!!sessionStorage.getItem('__no024');
+// 025(가계부 기록·할 일 복원): '__no025' 이거나 024 전이면 todos.pay 칸·restore_todos 없음
+const NO25=()=>NO24()||!!sessionStorage.getItem('__no025');
 const AUTHORED=['tx_comments',...BOARD_T];
 const mine=(table,r)=>!AUTHORED.includes(table)||r.author===UID();
 const checkErr={data:null,error:{code:'23514',message:'violates check constraint'}};
@@ -35,7 +37,7 @@ const NEW6={tx:['tags','card_id','inst_months'], st:['cards']};
 // 5 = 007 전(006까지 적용): device_id 칸, push_subscriptions 테이블 없음 / 6 = 008 전: favorites 칸·공유 함수 없음
 // 017(버전): sessionStorage '__no017' 이거나 옛 단계면 version·ver 칸 없음
 const NO17=()=>LV()>0||!!sessionStorage.getItem('__no017');
-const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO24()) m.todos=['rule']; if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
+const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO25()) m.todos=NO24()?['rule','pay']:['pay']; if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
 const VER_T=['transactions','shopping_items','todos'];
 // 019(저축 목표): sessionStorage '__no019' 이거나 옛 단계면 goals 칸 없음, save_setting 도 goals 를 모름
 const NO19=()=>LV()>0||!!sessionStorage.getItem('__no019');
@@ -102,7 +104,7 @@ function q(table){ const st={f:[],cols:'*'}; const b={
       if(Object.keys(st.upd).some(k=>!cols.includes(k))) return {data:null,error:{code:'42501',message:`permission denied for table ${table}`}};
       const hit=db[table].filter(r=>visible(db,table,r)&&mine(table,r)&&st.f.every(([k,v])=>colVal(r,k)===v)); if(hit.some(r=>boardBad(table,{...r,...st.upd}))) return checkErr;
       db.writes++; hit.forEach(r=>Object.assign(r,st.upd,{updated_at:new Date().toISOString()})); return {data:hit.map(r=>({...r})),error:null}; }, true).then(res,rej);
-    if(st.upd && table==='todos' && missingIn(table,Object.keys(st.upd))) return exec(()=>({data:null,error:{code:'PGRST204',message:"Could not find the 'rule' column of 'todos' in the schema cache"}}),true).then(res,rej);
+    if(st.upd && table==='todos' && missingIn(table,Object.keys(st.upd))) return exec(()=>({data:null,error:{code:'PGRST204',message:`Could not find the '${missingIn(table,Object.keys(st.upd))}' column of 'todos' in the schema cache`}}),true).then(res,rej);
     if(st.upd) return exec(db=>{ if(sessionStorage.getItem('__memo100') && (table==='transactions'||table==='shopping_items') && String(st.upd.memo||'').length>100) return {data:null,error:{code:'23514',message:`new row for relation "${table}" violates check constraint "${table}_memo_check"`}}; db.writes++; db.updateCalls=(db.updateCalls||0)+1; const hit=[];
       db[table]=db[table].map(r=>{ if(!(visible(db,table,r)&&st.f.every(([k,v])=>colVal(r,k)===v))) return r; const n=bump(table,r,{...r,...st.upd}); hit.push(n); if(st.cols!=='*') logIt(db,table,'update',r,n,r.id); return n; });
       return {data:st.cols!=='*'?hit.map(r=>({version:r.version??1})):null,error:null}; }, true).then(res,rej);
@@ -141,6 +143,11 @@ const RPC={
       if(rowLedger(db[table][i])!==lid){ r[pre+'_skipped']++; continue; }
       if(p_overwrite){ const cur=db[table][i]; const next={...cur,...row,user_id:lid}; if(JSON.stringify(cur)!==JSON.stringify(next)){ db[table][i]=next; r[pre+'_updated']++; } } } };
     run('transactions',p_tx,'tx'); run('shopping_items',p_items,'items');
+    return {data:r,error:null}; },
+  restore_todos(db,{p_todos=[],p_checks=[],p_overwrite=false}){ if(NO25()) return noFn('restore_todos');
+    const lid=ledgerOf(db,UID()); const r={todos_added:0,todos_updated:0,todos_skipped:0,checks_added:0}; db.writes++;
+    for(const row of p_todos){ const i=db.todos.findIndex(x=>x.id===row.id); if(i<0){ db.todos.push({...row,user_id:lid,version:1}); r.todos_added++; } else if(rowLedger(db.todos[i])!==lid) r.todos_skipped++; else if(p_overwrite){ db.todos[i]=bump('todos',db.todos[i],{...db.todos[i],...row}); r.todos_updated++; } }
+    for(const row of p_checks){ const i=db.todo_checks.findIndex(x=>x.id===row.id); if(i<0){ db.todo_checks.push({...row,user_id:lid}); r.checks_added++; } else if(p_overwrite&&rowLedger(db.todo_checks[i])===lid) db.todo_checks[i]={...db.todo_checks[i],...row}; }
     return {data:r,error:null}; },
   // 013 카테고리 이름 일괄 변경 (sessionStorage '__no013' 이면 013 전: 함수 없음)
   rename_category(db,{p_type,p_from,p_to}){ if(sessionStorage.getItem('__no013')) return noFn('rename_category');

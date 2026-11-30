@@ -213,6 +213,10 @@ export function isValidTodoRule(r) {
   if (r.freq === 'month') return r.nth == null ? int(r.day, 1, 31) : int(r.nth, 1, 5) && int(r.dow, 0, 6);
   return true;
 }
+/** 완료하면 가계부에 기록 (025): amount 0 = 그때 입력 */
+export function isValidTodoPay(p) {
+  return !!p && typeof p === 'object' && !Array.isArray(p) && isAmount(p.amount, 0) && isStr(p.category, 20) && (p.cardId == null || isStr(p.cardId, 64));
+}
 /** 반복 할 일의 날짜별 기록 */
 export function isValidTodoCheck(c) {
   return !!c && typeof c === 'object' && isStr(c.todoId, 64) && isDateStr(c.date)
@@ -229,7 +233,8 @@ export function isValidTodo(t) {
     && typeof t.done === 'boolean'
     && (t.doneAt == null || isTime(t.doneAt))
     && isTime(t.createdAt)
-    && (t.rule == null || (isDateStr(t.due) && isValidTodoRule(t.rule)));
+    && (t.rule == null || (isDateStr(t.due) && isValidTodoRule(t.rule)))
+    && (t.pay == null || isValidTodoPay(t.pay));
 }
 
 export function isValidOp(o) {

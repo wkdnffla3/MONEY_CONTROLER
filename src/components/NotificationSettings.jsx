@@ -30,6 +30,7 @@ const KINDS = [
   ['monthly', '월간 리포트', '매월 1일 오전 9시 · 지난달 요약 (푸시)'],
   ['budget', '예산 초과', '이번 달 예산·카테고리별 예산의 80%·100%를 넘으면'],
   ['cardDue', '카드 결제일', '결제일 2일 전 오전 9시 · 청구 예정 금액 (앱을 열면 화면 위에도)'],
+  ['todo', '할 일', '하루 한 번, 오늘까지이거나 지난 할 일 (푸시, 앱을 열면 화면 위에도)'],
 ];
 
 /** 알림 설정: 앱 안 알림 · 이 기기 웹 푸시 · 받을 내용 · 방해 금지 시간 */
@@ -124,6 +125,13 @@ export default function NotificationSettings({ uid, ledgerId, prefs, onPrefs, on
             </label>
           ))}
         </div>
+        {prefs.todo && (
+          <label className="ns-todo">할 일 푸시 시각
+            <select className="select sm" aria-label="할 일 푸시 시각" value={prefs.todoHour} onChange={(e) => update({ todoHour: Number(e.target.value) })}>
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h < 12 ? '오전' : '오후'} {h % 12 || 12}시</option>)}
+            </select>
+          </label>
+        )}
       </section>
 
       <section className="ns-sec">

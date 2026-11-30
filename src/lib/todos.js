@@ -86,3 +86,11 @@ export const TODO_VIEWS = [['all', '전체'], ['day', '일'], ['week', '주'], [
 const VIEW_KEY = 'ledger.todoView';
 export const readTodoView = () => { try { const v = localStorage.getItem(VIEW_KEY); return TODO_VIEWS.some(([k]) => k === v) ? v : 'all'; } catch { return 'all'; } };
 export const writeTodoView = (v) => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* 무시 */ } };
+
+// 납부일 함께 보기 (기기마다 기억, 처음엔 켜짐)
+const MONEY_KEY = 'ledger.todoMoney';
+export const readTodoMoney = () => { try { return localStorage.getItem(MONEY_KEY) !== '0'; } catch { return true; } };
+export const writeTodoMoney = (v) => { try { localStorage.setItem(MONEY_KEY, v ? '1' : '0'); } catch { /* 무시 */ } };
+
+/** 완료하면 기록되는 내역의 고정 ID (반복은 날짜마다) → 두 번 완료해도 한 건 */
+export const payTxIdOf = (todoId, date) => `todo-${todoId}${date ? `-${date}` : ''}`.slice(0, 64);

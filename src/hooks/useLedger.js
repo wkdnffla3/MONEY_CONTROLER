@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getRemember, supabase } from '../lib/supabase';
 import {
-  EMPTY_STATE, SETTINGS, applyQueue, clearUserData, coalesce, isMemoLimitError, isValidOp, isValidTodoRule, isRetryable, isSchemaError, newId, queueStorageKey, renameOps, readCache,
+  EMPTY_STATE, SETTINGS, applyQueue, clearUserData, coalesce, isMemoLimitError, isValidOp, isValidTodoPay, isValidTodoRule, isRetryable, isSchemaError, newId, queueStorageKey, renameOps, readCache,
   readQueue, rebase, removeOp, sameTarget, sanitizeSetting, setVer, verKey, withBase, writeCache, writeQueue,
 } from '../lib/outbox';
 import { planRecurring, ymOf } from '../lib/recurring';
@@ -90,20 +90,24 @@ const fromTodoRow = (r) => ({
   doneAt: r.done_at == null ? null : Number(r.done_at),
   createdAt: Number(r.created_at) || 0,
   ...(r.due && isValidTodoRule(r.rule) ? { rule: r.rule } : {}),
+  ...(isValidTodoPay(r.pay) ? { pay: r.pay } : {}),
 });
-// 반복 할 일(024). withRule: 칸이 없다고 확인되기 전까진 규칙을 없앤 것(null)도 보냄. 없으면 규칙이 있을 때만(024 전이면 보관됨)
-const toTodoRow = (id, userId, t, withRule) => ({
+// 나중에 생긴 칸: rule(반복, 024), pay(가계부 기록, 025). miss = 없다고 확인된 칸.
+// 없다고 확인되기 전까진 비운 것(null)도 보냄. 없으면 값이 있을 때만 보냄(업데이트 전이면 보관됨)
+const TODO_EXTRA = ['rule', 'pay'];
+const todoCols = (miss) => [TODO_COLS, ...TODO_EXTRA.filter((k) => !miss[k])].join(',');
+const toTodoRow = (id, userId, t, miss) => ({
   id, user_id: userId, title: t.title, memo: t.memo || '', due: t.due ?? null, member_id: t.memberId ?? null,
   done: t.done, done_at: t.doneAt ?? null, created_at: t.createdAt,
-  ...(withRule || t.rule ? { rule: t.rule ?? null } : {}),
+  ...Object.fromEntries(TODO_EXTRA.filter((k) => !miss[k] || t[k]).map((k) => [k, t[k] ?? null])),
 });
 const CHECK_COLS = 'id,todo_id,date,status,member_id,checked_at';
 const CHECK_DAYS = 400; // 최근 기록만 받음 (연속 달성·지난 달 보기에 충분, 기기 저장 공간 아낌)
 const fromCheckRow = (r) => ({ todoId: r.todo_id, date: r.date, status: r.status === 'skip' ? 'skip' : 'done', by: r.member_id ?? null, at: Number(r.checked_at) || 0 });
 const toCheckRow = (id, userId, c) => ({ id, user_id: userId, todo_id: c.todoId, date: c.date, status: c.status, member_id: c.by ?? null, checked_at: c.at });
 const isCheckOp = (op) => op.kind === 'todoCheck' || op.kind === 'todoCheckDel';
-// rule 칸이 없다는(024 전) 오류인지
-const isRuleColError = (e) => isSchemaError(e) && /\brule\b/.test(String(e?.message || ''));
+// 할 일에 없는 칸(024·025 전) 오류면 그 칸 이름
+const todoColError = (e) => (isSchemaError(e) && TODO_EXTRA.find((k) => new RegExp(`\\b${k}\\b`).test(String(e?.message || '')))) || null;
 const isTodoOp = (op) => op.kind === 'todo' || op.kind === 'todoDel';
 // 설정 칸: DB 업데이트 단계별로 있는 칸이 다름. 최신부터 시도해서 되는 것으로 불러옴
 const SETTINGS_COL_SETS = [
@@ -132,7 +136,7 @@ const isVersionConflict = (e) => !!e && (String(e.code) === 'LV409' || /version_
 // 서버 줄과 보내려던 내용이 같은지 (같으면 "내가 이미 올린 것"이 응답만 못 받은 경우 → 성공으로 봄)
 const TX_SAME_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'member_id', 'tags', 'card_id', 'inst_months', 'created_at'];
 const ITEM_SAME_KEYS = ['name', 'qty', 'price', 'category', 'member_id', 'memo', 'checked', 'status', 'paid', 'tx_id', 'bought_at', 'created_at'];
-const TODO_SAME_KEYS = ['title', 'memo', 'due', 'member_id', 'done', 'done_at', 'created_at', 'rule'];
+const TODO_SAME_KEYS = ['title', 'memo', 'due', 'member_id', 'done', 'done_at', 'created_at', 'rule', 'pay'];
 const norm = (v) => (v === undefined ? null : typeof v === 'number' ? v : (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v));
 const sameRow = (a, b, keys) => keys.every((k) => !(k in b) || sameJson(norm(a[k]), norm(b[k])));
 const sameValue = sameJson; // 키 순서 무시 (서버 jsonb 는 키 순서를 바꿔 돌려줌)
@@ -184,8 +188,11 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
   const [schemaNeed, setSchemaNeed] = useState(null);           // 먼저 실행할 업데이트 파일 번호
   const [todosTable, setTodosTable] = useState(null);          // 023(할 일 테이블) 있는지: null 모름, true/false
   const [repeatReady, setRepeatReady] = useState(null);        // 024(반복 할 일) 있는지
-  const repeatRef = useRef(null);
-  const markRepeat = useCallback((v) => { repeatRef.current = v; setRepeatReady(v); }, []);
+  const [payReady, setPayReady] = useState(null);              // 025(완료하면 가계부 기록) 있는지
+  const todoMiss = useRef({});
+  const markRepeat = useCallback((v) => { todoMiss.current.rule = !v; setRepeatReady(v); }, []);
+  const markPay = useCallback((v) => { todoMiss.current.pay = !v; setPayReady(v); }, []);
+  const markTodoCol = useCallback((k, v) => (k === 'rule' ? markRepeat(v) : markPay(v)), [markRepeat, markPay]);
   const [serverLoaded, setServerLoaded] = useState(false);     // 이번 접속에서 서버 데이터를 한 번 이상 받았는지
   const [today, setToday] = useState(() => new Date().toDateString()); // 날짜가 바뀌면 반복 내역 확인
   const [loadedDay, setLoadedDay] = useState(null); // 서버 데이터를 마지막으로 받은 날 (반복 내역은 오늘 받은 데이터로만 판단)
@@ -269,8 +276,10 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       // 할 일: 테이블이 없거나(023 전) 못 받으면 기기에 있던 목록을 그대로 둠. 다른 불러오기는 막지 않음
       const loadTodos = async () => {
         const get = (cols) => fetchAll(() => supabase.from('todos').select(`${cols},version`));
-        let r = await get(`${TODO_COLS},rule`);
-        if (isRuleColError(r.error)) { if (seq === loadSeq.current) markRepeat(false); r = await get(TODO_COLS); }
+        const miss = {};
+        let r = await get(todoCols(miss));
+        for (let k = todoColError(r.error); k && !miss[k]; k = todoColError(r.error)) { miss[k] = true; r = await get(todoCols(miss)); }
+        if (seq === loadSeq.current && !r.error) { markPay(!miss.pay); if (miss.rule) markRepeat(false); }
         if (seq === loadSeq.current && (!r.error || isSchemaError(r.error))) setTodosTable(!r.error);
         return r;
       };
@@ -365,7 +374,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     setStatus('ok');
     setServerLoaded(true);
     setLoadedDay(new Date().toDateString());
-  }, [userId, updateServer, markRepeat]);
+  }, [userId, updateServer, markRepeat, markPay]);
 
   // ---- 작업 하나 전송 ----
   // 결과: { error } | { version } (017: 새 서버 버전, 지웠으면 null) | { conflict: 'changed'|'deleted' }
@@ -378,7 +387,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       if (checked && (isTodo || op.kind === 'upsert' || op.kind === 'item' || op.kind === 'delete' || op.kind === 'itemDel')) {
         const isTx = op.kind === 'upsert' || op.kind === 'delete';
         const table = isTx ? 'transactions' : isTodo ? 'todos' : 'shopping_items';
-        const cols = isTx ? TX_COL_SETS[legacyRef.current] : isTodo ? (repeatRef.current !== false ? `${TODO_COLS},rule` : TODO_COLS) : ITEM_COLS;
+        const cols = isTx ? TX_COL_SETS[legacyRef.current] : isTodo ? todoCols(todoMiss.current) : ITEM_COLS;
         const keys = isTx ? TX_SAME_KEYS : isTodo ? TODO_SAME_KEYS : ITEM_SAME_KEYS;
         const fetchRow = async () => {
           const r = await withTimeout(Promise.resolve(supabase.from(table).select(`${cols},version`).eq('id', op.id)), SEND_TIMEOUT_MS);
@@ -394,7 +403,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
           return f.row ? { conflict: 'changed', row: f.row } : { error: null, version: null };
         }
         const row = isTx ? toRow(op.id, userId, op.data, legacyRef.current, device)
-          : isTodo ? toTodoRow(op.id, userId, op.data, repeatRef.current !== false) : toItemRow(op.id, userId, op.data, device);
+          : isTodo ? toTodoRow(op.id, userId, op.data, todoMiss.current) : toItemRow(op.id, userId, op.data, device);
         if (op.base === null) {
           const r = await withTimeout(Promise.resolve(supabase.from(table).insert(row).select('version')), SEND_TIMEOUT_MS);
           if (!r.error) return { error: null, version: Number(r.data?.[0]?.version) || 1 };
@@ -444,7 +453,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       else if (op.kind === 'delete') req = supabase.from('transactions').delete().eq('id', op.id);
       else if (op.kind === 'item') req = supabase.from('shopping_items').upsert(toItemRow(op.id, userId, op.data, device));
       else if (op.kind === 'itemDel') req = supabase.from('shopping_items').delete().eq('id', op.id);
-      else if (op.kind === 'todo') req = supabase.from('todos').upsert(toTodoRow(op.id, userId, op.data, repeatRef.current !== false));
+      else if (op.kind === 'todo') req = supabase.from('todos').upsert(toTodoRow(op.id, userId, op.data, todoMiss.current));
       else if (op.kind === 'todoCheck') req = supabase.from('todo_checks').upsert(toCheckRow(op.id, userId, op.data));
       else if (op.kind === 'todoCheckDel') req = supabase.from('todo_checks').delete().eq('id', op.id);
       else if (op.kind === 'todoDel') req = supabase.from('todos').delete().eq('id', op.id);
@@ -542,10 +551,11 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
             continue;
           }
           // 반복 할 일·기록인데 024 전 DB → 보관, 안내는 할 일 화면에서만
-          if (isRuleColError(e) && isTodoOp(op)) {
-            const had = repeatRef.current !== false;
-            markRepeat(false);
-            if (had && !op.data?.rule) continue; // 규칙 없는 할 일은 rule 칸을 빼고 바로 다시
+          const missing = isTodoOp(op) ? todoColError(e) : null;
+          if (missing) {
+            const had = !todoMiss.current[missing];
+            markTodoCol(missing, false);
+            if (had && !op.data?.[missing]) continue; // 그 칸을 안 쓰는 할 일은 빼고 바로 다시
             skipped.add(op.opId);
             continue;
           }
@@ -581,6 +591,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         }
         if (isTodoOp(op)) setTodosTable(true); // 켜 둔 사이 023 을 실행한 경우
         if (isCheckOp(op) || op.data?.rule) markRepeat(true); // 024 를 실행한 경우
+        if (op.data?.pay) markPay(true); // 025
         if (version !== undefined && op.base !== undefined) {
           const k = verKey(op);
           ownMoves.current.set(k, [...(ownMoves.current.get(k) || []), [op.base, version]].slice(-10));
@@ -628,7 +639,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
 
     flushPromise.current = withLock();
     return flushPromise.current;
-  }, [userId, getQ, setQ, send, scheduleRetry, load, updateServer, markRepeat]);
+  }, [userId, getQ, setQ, send, scheduleRetry, load, updateServer, markRepeat, markPay, markTodoCol]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -882,6 +893,11 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         const to = map('expense', it.category);
         if (to !== it.category) ops.push({ opId: newId(), kind: 'item', id, data: { ...it, category: to } });
       }
+      // 할 일의 "완료하면 가계부에 기록" 카테고리 (025)
+      for (const [id, t] of Object.entries(v.todos || {})) {
+        const to = t.pay ? map('expense', t.pay.category) : null;
+        if (to && to !== t.pay.category) ops.push({ opId: newId(), kind: 'todo', id, data: { ...t, pay: { ...t.pay, category: to } } });
+      }
       ops.push(...moved);
     }
     return enqueueMany(ops);
@@ -893,14 +909,16 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
    * 설정은 평소처럼 보관 목록으로 (몇 개뿐). 끝나면 서버에서 다시 불러옴.
    * 014 전이면 { code: 'need014' } 오류.
    */
-  const restoreBackup = useCallback(async ({ tx = [], items = [], settings = [] }, { overwrite = false, onProgress } = {}) => {
+  const restoreBackup = useCallback(async ({ tx = [], items = [], settings = [], todos = [], todoChecks = [] }, { overwrite = false, onProgress } = {}) => {
     if (!userId || !supabase) throw Object.assign(new Error('로그인이 필요해요'), { code: 'auth' });
     if (navigator.onLine === false) throw Object.assign(new Error('인터넷 연결이 필요해요'), { code: 'offline' });
     const CHUNK = 300;
     const txRows = tx.map(([id, t]) => { const r = toRow(id, userId, t, 0, null); delete r.user_id; return r; });
     const itemRows = items.map(([id, i]) => { const r = toItemRow(id, userId, i, null); delete r.user_id; return r; });
-    const total = txRows.length + itemRows.length;
-    const sum = { tx_added: 0, tx_updated: 0, tx_skipped: 0, items_added: 0, items_updated: 0, items_skipped: 0 };
+    const todoRows = todos.map(([id, t]) => { const r = toTodoRow(id, userId, t, {}); delete r.user_id; return r; });
+    const checkRows = todoChecks.map(([id, c]) => { const r = toCheckRow(id, userId, c); delete r.user_id; return r; });
+    const total = txRows.length + itemRows.length + todoRows.length + checkRows.length;
+    const sum = { tx_added: 0, tx_updated: 0, tx_skipped: 0, items_added: 0, items_updated: 0, items_skipped: 0, todos_added: 0, todos_updated: 0, todos_skipped: 0, checks_added: 0 };
     let done = 0;
     onProgress?.(0, total);
     const call = async (pTx, pItems) => {
@@ -920,6 +938,20 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     for (let i = 0; i < txRows.length; i += CHUNK) await call(txRows.slice(i, i + CHUNK), []);
     for (let i = 0; i < itemRows.length; i += CHUNK) await call([], itemRows.slice(i, i + CHUNK));
     if (settings.length) await enqueueMany(settings.map(({ kind, value }) => ({ opId: newId(), kind, value })));
+    // 할 일은 맨 뒤에 (025 전이면 나머지를 복원한 뒤 need025 로 알림)
+    const callTodos = async (pTodos, pChecks) => {
+      const { data, error: e } = await withTimeout(Promise.resolve(
+        supabase.rpc('restore_todos', { p_todos: pTodos, p_checks: pChecks, p_overwrite: !!overwrite })), 30000);
+      if (e) {
+        await load();
+        throw isMissingFn(e) ? Object.assign(new Error('DB 업데이트(025)가 필요해요'), { code: 'need025' }) : e;
+      }
+      for (const k of Object.keys(sum)) sum[k] += Number(data?.[k]) || 0;
+      done += pTodos.length + pChecks.length;
+      onProgress?.(done, total);
+    };
+    for (let i = 0; i < todoRows.length; i += CHUNK) await callTodos(todoRows.slice(i, i + CHUNK), []);
+    for (let i = 0; i < checkRows.length; i += CHUNK) await callTodos([], checkRows.slice(i, i + CHUNK));
     await load();
     return { ...sum, settings: settings.length };
   }, [userId, enqueueMany, load]);
@@ -987,6 +1019,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     todosTable,
     todoChecks: view.todoChecks,
     repeatReady,
+    payReady,
     recurring: view.recurring,
     categories: view.categories,
     catBudgets: view.catBudgets,

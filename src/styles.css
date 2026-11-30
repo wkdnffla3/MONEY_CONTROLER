@@ -913,6 +913,7 @@ body:has(.cart-bar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 .todo-row .sub{flex-wrap:wrap}
 .todo-row .sub .todo-memo{min-width:60px;max-width:100%}
 .todo-weekday.today{border-color:var(--accent)}
+.todo-weekday,.todo-day{min-width:0}
 .todo-weekday h2:last-child{margin-bottom:0}
 .todo-nodue{justify-self:start}
 .todo-cell{min-height:48px;min-width:0;width:100%}
@@ -931,3 +932,16 @@ body:has(.cart-bar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 .todo-dow{min-width:38px;justify-content:center;padding-inline:8px}
 .todo-history{list-style:none;display:grid;gap:4px;font-size:13px;color:var(--muted)}
 .todo-history li{display:flex;justify-content:space-between;gap:8px}
+
+/* ---- 할 일: 납부일·가계부 기록 (025) ---- */
+.todo-pays{list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:6px}
+.todo-pays button{width:100%;display:flex;justify-content:space-between;gap:10px;text-align:left;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13.5px;color:var(--muted)}
+.todo-pays button span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.todo-pays .num{white-space:nowrap;color:var(--ink);font-weight:600}
+.todo-money{font-size:12.5px;padding:4px 10px}
+.todo-cell{position:relative}
+.todo-cell .pay{position:absolute;top:3px;right:3px;font-size:10px;line-height:1.2}
+.todo-paymark{white-space:nowrap}
+.todo-pay{display:grid;gap:8px}
+.ns-todo{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
+.notify-banner.nb-todo{border-left:4px solid var(--accent)}

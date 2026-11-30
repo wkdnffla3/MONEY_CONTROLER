@@ -2,9 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import { MAX_TODO } from '../lib/outbox';
 import { findMember, memberColor, ownerKey, SHARED_LABEL } from '../lib/members';
 import { hasLink } from '../lib/links';
-import { WEEKDAYS } from '../lib/format';
+import { WEEKDAYS, won } from '../lib/format';
 import { addDays, dowOf, mondayOf, nextOn, ruleText } from '../lib/todoRepeat';
 import { TODO_VIEWS, addMonths, dueLabel, lateTodos, monthWeeks, splitTodos, todosOn, whoToMember } from '../lib/todos';
+import { moneyDays } from '../lib/todoMoney';
 import WhoFilter from './WhoFilter';
 
 const DONE_PAGE = 10;
@@ -17,7 +18,7 @@ const left = (list) => list.filter((t) => !t.done).length;
  * ready: false 면 023 전 DB, repeatReady: false 면 024 전 DB (안내만 보이고 적은 것은 기기에 보관)
  * actions: { add(data), openNew(prefill), open(id), toggle(줄), skip(줄), remove(id), move(줄 목록, 날짜), pause(id), clearDone(ids), recheck() }
  */
-export default function TodoPage({ todos: allTodos, checks, members, today, ready, repeatReady, who, onWho, view, onView, date, onDate, newDue, actions }) {
+export default function TodoPage({ todos: allTodos, checks, members, today, ready, repeatReady, payReady, money, who, onWho, view, onView, date, onDate, newDue, actions }) {
   const [title, setTitle] = useState('');
   const [shown, setShown] = useState(DONE_PAGE);
   const [showDone, setShowDone] = useState(true);
@@ -26,6 +27,21 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
   const todos = useMemo(() => (who === 'all' ? allTodos
     : Object.fromEntries(Object.entries(allTodos).filter(([, t]) => ownerKey(members, t) === who))), [allTodos, members, who]);
   const all = useMemo(() => splitTodos(todos, checks, today), [todos, checks, today]);
+  const hasPay = Object.values(allTodos).some((t) => t.pay);
+  // 납부일: 보고 있는 기간의 카드 결제일·앞으로 기록될 반복 지출 (사람으로 걸러 보면 반복 지출은 그 사람 것만)
+  const [from, to] = view === 'month' ? [`${date.slice(0, 7)}-01`, addDays(addMonths(`${date.slice(0, 7)}-01`, 1), -1)]
+    : view === 'week' ? [mondayOf(date), addDays(mondayOf(date), 6)] : [date, date];
+  const pays = useMemo(() => (view === 'all' || !money.show ? {}
+    : moneyDays({ txs: money.txs, cards: money.cards, recurring: money.recurring, from, to, today })), [view, money.show, money.txs, money.cards, money.recurring, from, to, today]);
+  const paysOn = (d) => (pays[d] || []).filter((p) => p.kind === 'card' || who === 'all' || ownerKey(members, p) === who);
+  const payRows = (d) => paysOn(d).length > 0 && (
+    <ul className="todo-pays">
+      {paysOn(d).map((p) => (
+        <li key={p.key}><button type="button" onClick={() => money.open(p.kind)}>
+          <span>{p.kind === 'card' ? '💳' : '🔁'} {p.label}</span><span className="num">{won(p.amount)}</span></button></li>
+      ))}
+    </ul>
+  );
   const hasRule = Object.values(allTodos).some((t) => t.rule);
 
   const quickAdd = (e) => {
@@ -53,6 +69,7 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
           <span className="sub">
             {members.length > 0 && <span className="who-badge"><span className="dot" style={{ background: memberColor(m) }} />{m ? m.name : SHARED_LABEL}</span>}
             {due && (!dated || due.state === 'late') && <span className={`todo-when ${due.state}`}>{due.text}</span>}
+            {t.pay && !t.done && <span className="todo-paymark">💰 {t.pay.amount ? won(t.pay.amount) : '기록'}</span>}
             {t.skipped && <span>건너뜀</span>}
             {by && !t.skipped && <span>{by.name} 완료</span>}
             {t.memo && <span className="todo-memo">{hasLink(t.memo) ? '🔗 ' : ''}{t.memo}</span>}
@@ -104,11 +121,14 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
 
   return (
     <div className="shop todo">
-      {(ready === false || (repeatReady === false && hasRule)) && (
+      {(ready === false || (repeatReady === false && hasRule) || (payReady === false && hasPay)) && (
         <section className="card board-off" role="status">
           {ready === false ? (
             <p className="hint">할 일을 함께 쓰려면 <b>DB 업데이트(023)가 필요해요.</b> Supabase SQL Editor에서 <code>supabase/023_todos.sql</code>,
-              이어서 <code>supabase/024_todo_repeat.sql</code>을 실행해 주세요. 그 전에 적은 할 일은 이 기기에 보관됐다가 자동으로 올라가요.</p>
+              이어서 <code>024_todo_repeat.sql</code>, <code>025_todo_pay_backup.sql</code>을 실행해 주세요. 그 전에 적은 할 일은 이 기기에 보관됐다가 자동으로 올라가요.</p>
+          ) : repeatReady !== false || !hasRule ? (
+            <p className="hint">완료하면 가계부에 기록하는 할 일을 함께 쓰려면 <b>DB 업데이트(025)가 필요해요.</b> Supabase SQL Editor에서
+              <code>supabase/025_todo_pay_backup.sql</code>을 실행해 주세요. 그 전에 저장한 것은 이 기기에 보관됐다가 자동으로 올라가요.</p>
           ) : (
             <p className="hint">반복 할 일을 함께 쓰려면 <b>DB 업데이트(024)가 필요해요.</b> Supabase SQL Editor에서 <code>supabase/024_todo_repeat.sql</code>을
               실행해 주세요. 그 전에 만든 반복 할 일과 완료 표시는 이 기기에 보관됐다가 자동으로 올라가요.</p>
@@ -128,6 +148,7 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
           <b aria-live="polite">{range}</b>
           <button type="button" className="iconbtn" aria-label="다음" onClick={() => step(1)}>›</button>
           {date !== today && <button type="button" className="linkbtn" onClick={() => onDate(today)}>오늘</button>}
+          <button type="button" className="chip todo-money" aria-pressed={money.show} onClick={money.toggle}>💳 납부일</button>
         </div>
       )}
 
@@ -151,8 +172,9 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
                 const n = left(items);
                 return (
                   <button key={d} type="button" className={`cal-cell todo-cell ${d === today ? 'today' : ''} ${d === date ? 'sel' : ''} ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}
-                    aria-pressed={d === date} aria-label={`${day(d)} 남은 할 일 ${n}개, 끝낸 것 ${items.length - n}개`} onClick={() => onDate(d)}>
+                    aria-pressed={d === date} aria-label={`${day(d)} 남은 할 일 ${n}개, 끝낸 것 ${items.length - n}개${paysOn(d).length ? `, 납부 ${paysOn(d).length}건` : ''}`} onClick={() => onDate(d)}>
                     <span className="d">{Number(d.slice(8))}</span>
+                    {paysOn(d).length > 0 && <span className="pay" title="납부일">💳</span>}
                     {n > 0 && <span className="n">{n}</span>}
                     {n === 0 && items.length > 0 && <span className="ok">✓</span>}
                   </button>
@@ -168,7 +190,8 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
           {date === today && lateBox}
           <section className="card todo-day">
             <h2><span>{date === today ? '오늘' : `${day(date)} (${dayOfWeek(date)})`}{left(dayList) ? ` · ${left(dayList)}개 남음` : ''}</span>{addOn(date)}</h2>
-            {list(dayList, '이날 할 일이 없어요.')}
+            {payRows(date)}
+            {(dayList.length > 0 || !paysOn(date).length) && list(dayList, '이날 할 일이 없어요.')}
           </section>
           {noDueHint}
         </>
@@ -181,6 +204,7 @@ export default function TodoPage({ todos: allTodos, checks, members, today, read
             return (
               <section key={d} className={`card todo-weekday ${d === today ? 'today' : ''}`} data-date={d}>
                 <h2><span>{dayOfWeek(d)} · {day(d)}{d === today ? ' (오늘)' : ''}{left(items) ? ` · ${left(items)}개 남음` : ''}</span>{addOn(d)}</h2>
+                {payRows(d)}
                 {items.length > 0 && list(items, '')}
               </section>
             );
