@@ -7,14 +7,17 @@
 // 흐름 3: 새 지출이 이번 달 예산(전체·카테고리별)의 80%·100%를 처음 넘기면 → 같은 가계부의 모든 기기에 푸시 (예산 초과 알림)
 // 흐름 4: pg_cron 이 매일 { type: 'CARD_DUE' } 로 호출 (supabase/018_card_due_schedule.sql)
 //         → 결제일이 2일 남은 카드 청구액을 푸시
+// 흐름 5: pg_cron 이 매시간 { type: 'TODO' } 로 호출 (supabase/026_todo_push_schedule.sql)
+//         → 지금이 할 일 알림 시각인 기기에 오늘·지난 할 일을 모아 푸시
 //
 // 필요한 비밀 값 (supabase secrets set ...): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, WEBHOOK_SECRET
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어줌 (service_role 키는 이 서버 함수 안에만 있음)
 // 배포: supabase functions deploy push-notify --no-verify-jwt   (대신 WEBHOOK_SECRET 헤더로 확인)
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildNotification, buildReport, normalizePrefs, reportRange, shouldSend, isPushEndpoint, pushTopic, localToday } from '../_shared/notifyMessage.js';
+import { buildNotification, buildReport, normalizePrefs, reportRange, shouldSend, isPushEndpoint, pushTopic, localToday, localMinutes } from '../_shared/notifyMessage.js';
 import { addDays, budgetCrossings, buildBudgetNote, buildCardDueNote, cardDueToday, daysInMonth } from '../_shared/alerts.js';
+import { buildTodoNote } from '../_shared/todoNote.js';
 
 const env = (k: string) => (Deno.env.get(k) || '').trim();
 const VAPID_PUBLIC_KEY = env('VAPID_PUBLIC_KEY');
@@ -53,6 +56,7 @@ Deno.serve(async (req) => {
   try { payload = await req.json(); } catch { return json(400, { error: 'bad json' }); }
   if (payload.type === 'REPORT') return sendReports(payload.period);
   if (payload.type === 'CARD_DUE') return sendCardDue();
+  if (payload.type === 'TODO') return sendTodos();
   const { type, table, record } = payload;
   if (!table || !TABLES.has(table) || type !== 'INSERT' || !record || typeof record.user_id !== 'string') {
     return json(200, { skipped: 'not a new entry' });
@@ -290,4 +294,55 @@ async function sendCardDue() {
     if (any) total.ledgers += 1;
   }
   return json(200, { type: 'CARD_DUE', ...total });
+}
+// 할 일 아침 푸시 (매시간, 026): 지금이 알림 시각(prefs.todoHour, 기기 시간대)인 기기만. 오늘·지난 할 일이 없으면 안 보냄
+// 사람을 정해 둔 기기(prefs.todoMe)는 자기 것과 공동만
+async function sendTodos() {
+  const now = new Date();
+  const { data: subs, error } = await fetchAllRows<Sub>(() => admin
+    .from('push_subscriptions')
+    .select('id, user_id, device_id, endpoint, p256dh, auth, prefs'));
+  if (error) return json(500, { error: error.message });
+  const byLedger = new Map<string, Sub[]>();
+  for (const s of (subs || []) as Sub[]) {
+    const p = normalizePrefs(s.prefs);
+    if (!s.user_id || !shouldSend('todo', s.prefs, now) || Math.floor(localMinutes(now, p.tz) / 60) !== p.todoHour) continue;
+    byLedger.set(s.user_id, [...(byLedger.get(s.user_id) || []), s]);
+  }
+
+  const total = { ledgers: 0, sent: 0, skipped: 0, removed: 0, empty: 0 };
+  for (const [ledgerId, list] of byLedger) {
+    type Row = { id: string; title: string; due: string | null; member_id: string | null; done: boolean; rule?: unknown };
+    const load = (cols: string) => fetchAllRows<Row>(() => admin.from('todos').select(cols).eq('user_id', ledgerId));
+    // 024 전이면 rule 칸이 없음 → 빼고 다시 (023 전이면 둘 다 실패 → 건너뜀)
+    let r = await load('id, title, due, member_id, done, rule');
+    if (r.error) r = await load('id, title, due, member_id, done');
+    if (r.error) { console.error('todo load failed', ledgerId, r.error.message); continue; }
+    const todos = Object.fromEntries((r.data || []).map((t) => [t.id, { title: t.title, due: t.due, memberId: t.member_id, done: t.done, rule: t.rule }]));
+    const checks: Record<string, unknown> = {};
+    if ((r.data || []).some((t) => t.rule)) {
+      const since = addDays(ymdOf(localToday(now, 'UTC')), -400);
+      const c = await fetchAllRows<{ id: string; status: string }>(() => admin
+        .from('todo_checks').select('id, status').eq('user_id', ledgerId).gte('date', since));
+      // 기록을 못 받으면 이미 끝낸 것을 안 했다고 알리게 되므로 보내지 않음
+      if (c.error) { console.error('todo checks load failed', ledgerId, c.error.message); continue; }
+      for (const x of c.data || []) checks[x.id] = x;
+    }
+    const { data: st } = await admin.from('settings').select('members').eq('user_id', ledgerId).maybeSingle();
+    const members = Array.isArray(st?.members) ? st.members : [];
+    let any = false;
+    for (const s of list) {
+      const p = normalizePrefs(s.prefs);
+      const note = buildTodoNote({ todos, checks, today: ymdOf(localToday(now, p.tz)), me: p.todoMe, members });
+      if (!note) continue;
+      const x = await pushTo([s], note);
+      any = true; total.sent += x.sent; total.skipped += x.skipped; total.removed += x.removed;
+    }
+    if (any) total.ledgers += 1; else total.empty += 1;
+  }
+  return json(200, { type: 'TODO', ...total });
+}
+
+function ymdOf(t: Date) {
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
 }

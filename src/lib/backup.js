@@ -2,17 +2,19 @@
 //  - 백업 파일: 가계부 내역·장보기·설정 전체를 JSON 하나로 (이 기기 화면 기준, 오프라인에서도 받을 수 있음)
 //  - 복원: 파일을 검사 → 무엇이 바뀌는지 미리 보여 주고 → 내역·장보기는 DB 함수(014)로 300건씩, 설정은 보관 목록으로
 //  - 댓글·변경 기록은 포함하지 않음
-import { isValidItem, isValidTx, SETTINGS } from './outbox.js';
+import { isValidItem, isValidTodo, isValidTodoCheck, isValidTx, SETTINGS } from './outbox.js';
+import { checkId } from './todoRepeat.js';
 import { DEFAULT_CATEGORIES } from './categories.js';
 import { sameJson } from './merge.js';
 
 export const BACKUP_FORMAT = 'ledger-backup';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2; // 2: 할 일(todos)·반복 기록(todoChecks) 추가
 export const MAX_BACKUP_BYTES = 30 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const SETTING_KEYS = Object.keys(SETTINGS);
 const TX_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'memberId', 'tags', 'cardId', 'inst', 'createdAt'];
 const ITEM_KEYS = ['name', 'qty', 'price', 'category', 'memberId', 'memo', 'checked', 'status', 'paid', 'txId', 'boughtAt', 'createdAt'];
+const TODO_KEYS = ['title', 'memo', 'due', 'memberId', 'done', 'doneAt', 'createdAt', 'rule', 'pay'];
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -22,6 +24,8 @@ export function buildBackup(view, { ledgerId, exportedAt = new Date() } = {}) {
     .map(([id, t]) => ({ id, ...normTx(t) }))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt));
   const items = Object.entries(view.items || {}).map(([id, i]) => ({ id, ...normItem(i) }));
+  const todos = Object.entries(view.todos || {}).map(([id, t]) => ({ id, ...normTodo(t) }));
+  const todoChecks = Object.values(view.todoChecks || {}).filter((c) => view.todos?.[c.todoId]).map(normCheck);
   const settings = Object.fromEntries(SETTING_KEYS.map((k) => [k, view[k] ?? SETTINGS[k].empty]));
   return {
     format: BACKUP_FORMAT,
@@ -29,10 +33,12 @@ export function buildBackup(view, { ledgerId, exportedAt = new Date() } = {}) {
     app: '가계부',
     exportedAt: new Date(exportedAt).toISOString(),
     ledgerId: ledgerId || null,
-    counts: { transactions: transactions.length, items: items.length },
+    counts: { transactions: transactions.length, items: items.length, todos: todos.length },
     settings,
     transactions,
     items,
+    todos,
+    todoChecks,
   };
 }
 
@@ -52,6 +58,13 @@ function normItem(i) {
     boughtAt: i.boughtAt ?? null, createdAt: Number.isSafeInteger(i.createdAt) && i.createdAt >= 0 ? i.createdAt : 0,
   };
 }
+function normTodo(t) {
+  return {
+    title: t.title, memo: t.memo || '', due: t.due ?? null, memberId: t.memberId ?? null, done: !!t.done, doneAt: t.doneAt ?? null,
+    createdAt: Number.isSafeInteger(t.createdAt) && t.createdAt >= 0 ? t.createdAt : 0, rule: t.rule ?? null, pay: t.pay ?? null,
+  };
+}
+const normCheck = (c) => ({ todoId: c.todoId, date: c.date, status: c.status, by: c.by ?? null, at: c.at });
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
 /**
@@ -69,9 +82,11 @@ export function parseBackup(text) {
   if (j.version > BACKUP_VERSION) return { ok: false, error: '더 새로운 버전의 앱에서 만든 백업이에요. 앱을 새로고침한 뒤 다시 시도해 주세요.' };
   const txIn = Array.isArray(j.transactions) ? j.transactions : [];
   const itIn = Array.isArray(j.items) ? j.items : [];
-  if (txIn.length + itIn.length > MAX_ROWS) return { ok: false, error: '내역이 너무 많아요.' };
+  const tdIn = Array.isArray(j.todos) ? j.todos : [];
+  const tcIn = Array.isArray(j.todoChecks) ? j.todoChecks : [];
+  if (txIn.length + itIn.length + tdIn.length + tcIn.length > MAX_ROWS) return { ok: false, error: '내역이 너무 많아요.' };
 
-  const invalid = { tx: 0, items: 0, settings: [] };
+  const invalid = { tx: 0, items: 0, todos: 0, settings: [] };
   const tx = new Map();
   for (const r of txIn) {
     if (!r || typeof r !== 'object' || !isId(r.id)) { invalid.tx += 1; continue; }
@@ -86,6 +101,15 @@ export function parseBackup(text) {
     if (!isValidItem(data)) { invalid.items += 1; continue; }
     items.set(r.id, data);
   }
+  const todos = new Map();
+  for (const r of tdIn) {
+    if (!r || typeof r !== 'object' || !isId(r.id)) { invalid.todos += 1; continue; }
+    const data = normTodo(pick(r, TODO_KEYS));
+    if (!isValidTodo(data)) { invalid.todos += 1; continue; }
+    todos.set(r.id, data);
+  }
+  const todoChecks = new Map();
+  for (const r of tcIn) if (isValidTodoCheck(r) && todos.has(r.todoId)) todoChecks.set(checkId(r.todoId, r.date), normCheck(r));
   const settings = {};
   const src = j.settings && typeof j.settings === 'object' ? j.settings : {};
   for (const k of SETTING_KEYS) {
@@ -96,7 +120,7 @@ export function parseBackup(text) {
   const exportedAt = typeof j.exportedAt === 'string' && !Number.isNaN(Date.parse(j.exportedAt)) ? j.exportedAt : null;
   return {
     ok: true,
-    backup: { ledgerId: typeof j.ledgerId === 'string' ? j.ledgerId : null, exportedAt, tx: [...tx], items: [...items], settings },
+    backup: { ledgerId: typeof j.ledgerId === 'string' ? j.ledgerId : null, exportedAt, tx: [...tx], items: [...items], todos: [...todos], todoChecks: [...todoChecks], settings },
     invalid,
   };
 }
@@ -121,7 +145,7 @@ function hashId(s) {
 export function planRestore(backup, current, { overwrite = false, sameLedger = true, ledgerId = '' } = {}) {
   const idOf = (kind, id) => (sameLedger ? id : hashId(`${backup.ledgerId || ''}:${ledgerId}:${kind}:${id}`));
   const txIdMap = new Map(backup.tx.map(([id]) => [id, idOf('tx', id)]));
-  const count = { txNew: 0, txSame: 0, txChanged: 0, itemsNew: 0, itemsSame: 0, itemsChanged: 0 };
+  const count = { txNew: 0, txSame: 0, txChanged: 0, itemsNew: 0, itemsSame: 0, itemsChanged: 0, todosNew: 0, todosSame: 0, todosChanged: 0 };
   const tx = [];
   for (const [oldId, data] of backup.tx) {
     const id = txIdMap.get(oldId);
@@ -141,12 +165,28 @@ export function planRestore(backup, current, { overwrite = false, sameLedger = t
     count.itemsChanged += 1;
     if (overwrite) items.push([id, data]);
   }
+  const todos = [];
+  for (const [oldId, data] of backup.todos || []) {
+    const id = idOf('todo', oldId);
+    const cur = current.todos?.[id];
+    if (!cur) { count.todosNew += 1; todos.push([id, data]); continue; }
+    if (sameJson(normTodo(cur), data)) { count.todosSame += 1; continue; }
+    count.todosChanged += 1;
+    if (overwrite) todos.push([id, data]);
+  }
+  const todoChecks = [];
+  for (const [, c] of backup.todoChecks || []) {
+    const data = { ...c, todoId: idOf('todo', c.todoId) };
+    const id = checkId(data.todoId, data.date);
+    const cur = current.todoChecks?.[id];
+    if (!cur || (overwrite && !sameJson(normCheck(cur), data))) todoChecks.push([id, data]);
+  }
   // 다른 가계부의 백업: 반복 규칙이 가리키는 원래 내역(srcTx)도 새 ID로
   const bakSettings = !sameLedger && Array.isArray(backup.settings?.recurring)
     ? { ...backup.settings, recurring: backup.settings.recurring.map((r) => (r.srcTx ? { ...r, srcTx: txIdMap.get(r.srcTx) ?? null } : r)) }
     : backup.settings;
   const settings = planSettings(current, bakSettings, overwrite);
-  return { tx, items, settings, count };
+  return { tx, items, todos, todoChecks, settings, count };
 }
 
 const addById = (cur, bak, max) => {

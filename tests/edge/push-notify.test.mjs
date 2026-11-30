@@ -231,4 +231,38 @@ console.log('ok 9. 푸시 서비스가 아닌 주소는 보내지 않고 삭제 
   const [, tm, td] = target.split('-').map(Number);
   assert.equal(cn[0].msg.body, `${tm}월 ${td}일 청구 예정 60,000원 (2건)`); // 50,000 + 할부 2회차 10,000
   console.log('ok 11. 카드 결제일: 2일 전 청구만, 할부 몫 포함, 끈 기기 제외 →', JSON.stringify(rc.body));
-}console.log('edge function tests: all passed');
+}
+console.log('edge function tests: all passed');
+{
+  // 할 일 아침 푸시: 지금 시각이 알림 시각인 기기만, 사람 정한 기기는 내 것과 공동, 할 일 없으면 안 보냄
+  const L5 = 'ledger-todo', L6 = 'ledger-todo-empty';
+  const hourIn = (tz) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  const dayIn = (tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const h = hourIn('Asia/Seoul'), d0 = dayIn('Asia/Seoul');
+  const rule = { freq: 'day', every: 1, active: true };
+  db.todos = [
+    { id: 'a', user_id: L5, title: '약 먹기', due: '2020-01-01', member_id: null, done: false, rule },
+    { id: 'b', user_id: L5, title: '민지 것', due: d0, member_id: 'm1', done: false, rule: null },
+    { id: 'c', user_id: L5, title: '준호 것', due: d0, member_id: 'm2', done: false, rule: null },
+    { id: 'd', user_id: L5, title: '끝낸 것', due: d0, member_id: null, done: true, rule: null },
+    { id: 'e', user_id: L5, title: '망가진 규칙', due: d0, member_id: null, done: false, rule: { freq: 'week', every: 1, active: true } },
+    { id: 'f', user_id: L6, title: '나중', due: null, member_id: null, done: false, rule: null },
+  ];
+  db.todo_checks = [];
+  db.settings.push({ user_id: L5, members: [{ id: 'm1', name: '민지' }, { id: 'm2', name: '준호' }] });
+  db.push_subscriptions.push(sub('td1', L5, 'x1', { todoHour: h }), sub('td2', L5, 'x2', { todoHour: h, todoMe: 'm1' }), sub('td3', L5, 'x3', { todoHour: (h + 1) % 24 }),
+    sub('td4', L5, 'x4', { todoHour: h, todo: false }), sub('td5', L6, 'x5', { todoHour: h }), sub('td6', L5, 'x6', { todoHour: hourIn('America/New_York'), tz: 'America/New_York' }));
+  const run = async () => { sent.length = 0; const r = await call({ type: 'TODO' }); assert.equal(r.status, 200); return Object.fromEntries(sent.filter((x) => x.msg.tag.startsWith('todo-')).map((x) => [x.endpoint.split('/').pop(), x.msg])); };
+  let m = await run();
+  const got = (k) => k in m;
+  assert.ok(got('td1') && got('td2') && got('td6'), JSON.stringify(Object.keys(m)));
+  assert.ok(!got('td3') && !got('td4') && !got('td5'));
+  assert.equal(m.td1.title, '오늘 할 일 3개'); assert.equal(m.td1.body, '약 먹기, 민지 것, 준호 것'); assert.equal(m.td1.url, '/#todo');
+  assert.equal(m.td2.title, '오늘 할 일 2개'); assert.equal(m.td2.body, '약 먹기, 민지 것');
+  assert.equal(m.td6.tag, `todo-${dayIn('America/New_York')}`);
+  db.todo_checks.push({ id: `tc-a-${d0}`, user_id: L5, todo_id: 'a', date: d0, status: 'skip' });
+  m = await run();
+  assert.equal(m.td2.body, '민지 것'); // 건너뛴 반복은 빠짐
+  assert.equal((await call({ type: 'TODO' }, 'wrong')).status, 401);
+  console.log('ok 12. 할 일 푸시: 알림 시각·시간대, 끈 기기·할 일 없는 가계부 제외, 내 것과 공동, 처리한 반복 제외');
+}
