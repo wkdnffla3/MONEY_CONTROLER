@@ -51,7 +51,8 @@ import FavoritesBar from './components/FavoritesBar';
 import { useComments } from './hooks/useComments';
 import CommentThread from './components/CommentThread';
 import { useBoard } from './hooks/useBoard';
-import { dueCount, toggled, whoToMember } from './lib/todos';
+import { dueCount, readTodoView, toggled, whoToMember, writeTodoView } from './lib/todos';
+import { checkId, mondayOf, sameSchedule } from './lib/todoRepeat';
 import { boardPostId, isBoardHash } from './lib/board';
 import SubscriptionFinder from './components/SubscriptionFinder';
 import { detectSubscriptions, findMonthEndSlips, pauseForSlip, ruleFromSuggestion, suggestionStartText } from './lib/subscriptions';
@@ -495,13 +496,42 @@ export default function App() {
   const todos = ledger.todos;
   const [todoWho, setTodoWho] = useState('all'); // 할 일 화면의 담당 필터
   const todoWhoValid = todoWho === 'all' || todoWho === SHARED || findMember(members, todoWho) ? todoWho : 'all';
+  const [todoView, setTodoView] = useState(readTodoView);
+  const [todoPicked, setTodoDate] = useState(null); // 보고 있는 날짜 (null = 오늘)
+  const todoDate = todoPicked || todayStr();
+  const pickTodoDate = (d) => setTodoDate(d === todayStr() ? null : d);
+  const changeTodoView = (v) => { setTodoView(v); writeTodoView(v); };
+  // 새 할 일의 날짜: 보고 있는 날 (주 보기는 이번 주면 오늘, 아니면 그 주 월요일, 전체는 없음)
+  const todoNewDue = todoView === 'all' ? null : todoView !== 'week' ? todoDate
+    : mondayOf(todoDate) === mondayOf(todayStr()) ? todayStr() : mondayOf(todoDate);
+  const todoCheck = (t, status) => ledger.saveTodoCheck(checkId(t.id, t.due), status
+    ? { todoId: t.id, date: t.due, status, by: findMember(members, meId) ? meId : null, at: Date.now() } : null);
   const todoActions = {
     add: (d) => notifySaved(ledger.saveTodo(newId(), { ...d, done: false, doneAt: null, createdAt: Date.now() }), '할 일을 추가했어요'),
     openNew: (prefill) => setSheet({ kind: 'todo', prefill }),
     // 수정 창을 연 순간의 내용과 버전을 기억 → 그사이 다른 기기가 고쳤으면 알림 (017)
     open: (id) => setSheet({ kind: 'todo', id, initial: todos[id], base: ledger.verOf('todo', id) }),
-    toggle: (id) => {
-      if (todos[id]) ledger.saveTodo(id, toggled(todos[id])).catch(fail('저장하지 못했어요'));
+    toggle: ({ id, repeat, done, due }) => {
+      if (repeat) todoCheck({ id, due }, done ? null : 'done').catch(fail('저장하지 못했어요'));
+      else if (todos[id]) ledger.saveTodo(id, toggled(todos[id])).catch(fail('저장하지 못했어요'));
+    },
+    skip: (t) => notifySaved(todoCheck(t, 'skip'), '이번에는 건너뛰었어요', () => todoCheck(t, null).catch(fail('되돌리지 못했어요'))),
+    // 날짜 옮기기 (미루기). 되돌리기는 옮긴 것의 날짜만 다시
+    move: (rows, to) => {
+      const before = rows.filter((t) => todos[t.id]).map((t) => ({ id: t.id, due: todos[t.id].due }));
+      notifySaved(ledger.saveTodos(before.map(({ id }) => ({ id, data: { ...todos[id], due: to } }))),
+        before.length > 1 ? `${before.length}개를 옮겼어요` : '날짜를 옮겼어요',
+        () => {
+          const now = latestRef.current.todos;
+          ledger.saveTodos(before.filter(({ id }) => now[id]).map(({ id, due }) => ({ id, data: { ...now[id], due } }))).catch(fail('되돌리지 못했어요'));
+        });
+    },
+    // 다시 시작하면 오늘부터 셈 (멈춘 동안의 날짜가 지난 할 일로 나오지 않게)
+    pause: (id) => {
+      const t = todos[id];
+      if (!t?.rule) return;
+      const on = !t.rule.active;
+      notifySaved(ledger.saveTodo(id, { ...t, rule: { ...t.rule, active: on, ...(on ? { from: todayStr() } : {}) } }), on ? '반복을 다시 시작했어요' : '반복을 멈췄어요');
     },
     remove: (id, base) => {
       const t = todos[id];
@@ -521,7 +551,13 @@ export default function App() {
   const saveTodo = ({ id, initial, base }, d) => {
     closeSheet();
     if (!id) { todoActions.add(d); return; }
-    notifySaved(ledger.saveTodo(id, { ...(todos[id] || initial), ...d }, { base }), '할 일을 고쳤어요');
+    const t = { ...(todos[id] || initial), ...d };
+    if (t.rule) {
+      t.done = false; t.doneAt = null;
+      // 반복 날짜를 바꾸면 오늘부터 새 날짜로 (지난날이 새 규칙으로 밀린 것처럼 보이지 않게)
+      if (initial?.rule && !sameSchedule(initial, t)) t.rule = { ...t.rule, from: todayStr() };
+    }
+    notifySaved(ledger.saveTodo(id, t, { base }), '할 일을 고쳤어요');
   };
   const saveShopItem = (id, data) => { closeSheet(); notifySaved(ledger.saveItem(id, data), id in shopItems ? '수정했어요' : `${data.name} 추가했어요`); };
   const confirmPurchase = (cartIds, opts) => {
@@ -844,13 +880,14 @@ export default function App() {
         )}
 
         <NavTabs page={page} onChange={changePage} todoCount={shopSummary.todo - shopSummary.cart} cartCount={shopSummary.cart}
-          dueCount={dueCount(todos, todayStr())} />
+          dueCount={dueCount(todos, todayStr(), ledger.todoChecks)} />
 
         <ScreenBoundary key={page}>
         {page === 'shopping' ? (
           <ShoppingPage items={shopItems} members={members} defaultMemberId={meId} actions={shop} />
         ) : page === 'todo' ? (
-          <TodoPage todos={todos} members={members} today={todayStr()} ready={ledger.todosTable}
+          <TodoPage todos={todos} checks={ledger.todoChecks} repeatReady={ledger.repeatReady}
+            view={todoView} onView={changeTodoView} date={todoDate} onDate={pickTodoDate} newDue={todoNewDue} members={members} today={todayStr()} ready={ledger.todosTable}
             who={todoWhoValid} onWho={setTodoWho} actions={todoActions} />
         ) : page === 'board' ? (
           <BoardPage board={board} uid={uid} online={online} postId={boardPost} nameOf={commentAuthor} actions={boardActions}
@@ -932,7 +969,7 @@ export default function App() {
       {/* 게시판은 목록 위 "새 주제" 버튼을 씀 (의견 쓰는 칸을 가리지 않게) */}
       {page !== 'board' && (
         <button type="button" className={`fab ${page === 'shopping' ? 'fab-shop' : ''}`}
-          onClick={() => setSheet({ kind: page === 'shopping' ? 'item' : page === 'todo' ? 'todo' : 'add' })}
+          onClick={() => setSheet(page === 'todo' ? { kind: 'todo', prefill: { due: todoNewDue } } : { kind: page === 'shopping' ? 'item' : 'add' })}
           aria-label={page === 'shopping' ? '물품 추가' : page === 'todo' ? '할 일 추가' : '내역 추가'}>
           <PlusIcon />
         </button>
@@ -947,7 +984,7 @@ export default function App() {
 
       {sheet?.kind === 'todo' && (
         <Sheet title={sheet.id ? '할 일 수정' : '할 일 추가'} onClose={closeSheet} guard>
-          <TodoForm key={sheet.id || 'new'} initial={sheet.id ? sheet.initial : null} prefill={sheet.prefill}
+          <TodoForm key={sheet.id || 'new'} id={sheet.id} checks={ledger.todoChecks} initial={sheet.id ? sheet.initial : null} prefill={sheet.prefill}
             members={members} defaultMemberId={whoToMember(todoWhoValid)} today={todayStr()} onSubmit={(d) => saveTodo(sheet, d)}
             onDelete={sheet.id ? () => todoActions.remove(sheet.id, sheet.base) : undefined} />
         </Sheet>

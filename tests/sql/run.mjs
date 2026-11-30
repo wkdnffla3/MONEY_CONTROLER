@@ -61,6 +61,9 @@ const SUITES = [
   { name: 'todos', files: [schema, 'todos.test.sql'], vars: { migration: mig('023_todos.sql') } },
   // 이미 쓰던 DB(011 전)에 023 만 덧붙인 경우 (017·021·022 없이)
   { name: 'todos-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('023_todos.sql'), 'todos.test.sql'], vars: { migration: mig('023_todos.sql') } },
+  { name: 'todo-repeat', files: [schema, 'todo-repeat.test.sql'], vars: { migration: mig('024_todo_repeat.sql'), mig023: mig('023_todos.sql') } },
+  // 이미 쓰던 DB(011 전)에 023 → 024 만 덧붙인 경우
+  { name: 'todo-repeat-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('023_todos.sql'), mig('024_todo_repeat.sql'), 'todo-repeat.test.sql'], vars: { migration: mig('024_todo_repeat.sql'), mig023: mig('023_todos.sql') } },
   { name: 'card-due', files: [schema, noExt('009_report_schedule.sql'), noExt('018_card_due_schedule.sql'), 'card-due.test.sql'], vars: { migration: noExt('018_card_due_schedule.sql') } },
 ];
 
