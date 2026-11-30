@@ -55,9 +55,9 @@ const SUITES = [
   { name: 'pay-devices', files: [schema, 'pay-devices.test.sql'] },
   // 이미 쓰던 DB(011 전)에 020 만 덧붙인 경우
   { name: 'pay-devices-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('020_pay_devices.sql'), 'pay-devices.test.sql'] },
-  { name: 'board', files: [schema, 'board.test.sql'], vars: { migration: mig('021_board.sql') } },
-  // 이미 쓰던 DB(011 전)에 021 만 덧붙인 경우
-  { name: 'board-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('021_board.sql'), 'board.test.sql'], vars: { migration: mig('021_board.sql') } },
+  { name: 'board', files: [schema, 'board.test.sql'], vars: { migration: mig('021_board.sql'), mig022: mig('022_board_device.sql') } },
+  // 이미 쓰던 DB(011 전)에 021 → 022 만 덧붙인 경우
+  { name: 'board-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), mig('021_board.sql'), mig('022_board_device.sql'), 'board.test.sql'], vars: { migration: mig('021_board.sql'), mig022: mig('022_board_device.sql') } },
   { name: 'card-due', files: [schema, noExt('009_report_schedule.sql'), noExt('018_card_due_schedule.sql'), 'card-due.test.sql'], vars: { migration: noExt('018_card_due_schedule.sql') } },
 ];
 

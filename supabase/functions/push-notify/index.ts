@@ -79,8 +79,11 @@ Deno.serve(async (req) => {
   const checkBudget = table === 'transactions' && !restored;
   if (!note && !checkBudget) return json(200, { skipped: 'no notification for this entry' });
 
-  // 댓글·게시판은 쓴 사람 계정의 모든 기기 제외(account_id, 008 이후), 나머지는 입력한 기기만 제외
+  // 댓글은 쓴 사람 계정의 모든 기기 제외(account_id, 008 이후), 나머지는 입력한 기기만 제외.
+  // 게시판은 쓴 기기만 제외(022) — 쓴 사람 계정의 기기일 때만 인정(남의 기기 ID를 보내 그 사람 알림을 막지 못하게).
+  // 쓴 기기를 모르면(022 전·예전 앱) 댓글처럼 계정의 모든 기기 제외
   const isComment = AUTHORED.has(table);
+  const boardDevice = table !== 'tx_comments' && typeof record.device_id === 'string' ? record.device_id : '';
   const { data: subs, error } = await admin
     .from('push_subscriptions')
     .select(isComment ? 'id, account_id, device_id, endpoint, p256dh, auth, prefs' : 'id, device_id, endpoint, p256dh, auth, prefs')
@@ -89,7 +92,7 @@ Deno.serve(async (req) => {
 
   const result = note
     ? await pushTo(subs || [], note, (s) => (isComment
-      ? !!record.author && s.account_id === record.author
+      ? !!record.author && s.account_id === record.author && (!boardDevice || s.device_id === boardDevice)
       : !!record.device_id && s.device_id === record.device_id))
     : { skipped: 'no notification for this entry' };
   // 만료·잘못된 구독은 위 pushTo 에서 지워졌을 수 있음 → 남은 것만

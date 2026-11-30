@@ -16,6 +16,7 @@ end $$;
 
 -- 여러 번 실행해도 안전
 \i :migration
+\i :mig022
 -- A 가계부에 B 참여, C 는 혼자
 insert into ledger_members(user_id, ledger_id) values (:'B', :'A');
 
@@ -45,6 +46,13 @@ select pg_temp.rejects('12. 이름 칸은 못 바꿈', 'update board_posts set a
 select pg_temp.rejects('13. 쓴 시각은 못 바꿈', 'update board_posts set created_at = now() where id = ''pb''', '42501');
 select pg_temp.rejects('14. 의견을 다른 글로 못 옮김', 'update board_comments set post_id = ''pb'' where id = ''cb''', '42501');
 select pg_temp.rejects('15. 의견의 글쓴이는 못 바꿈', format('update board_comments set author = %L where id = %L', :'A', 'cb'), '42501');
+select pg_temp.rejects('15-1. 쓴 기기는 못 바꿈 (글)', 'update board_posts set device_id = ''d'' where id = ''pb''', '42501');
+select pg_temp.rejects('15-2. 쓴 기기는 못 바꿈 (의견)', 'update board_comments set device_id = ''d'' where id = ''cb''', '42501');
+insert into board_posts(id, user_id, author_name, title, device_id) values ('pd', :'A', '밥', '기기', 'dev-b');
+insert into board_comments(id, user_id, post_id, author_name, body, device_id) values ('cd', :'A', 'pd', '밥', '기기', 'dev-b');
+select pg_temp.chk('15-3. 쓴 기기가 저장됨, 없어도 됨', (select device_id from board_posts where id = 'pd') = 'dev-b' and (select device_id from board_comments where id = 'cd') = 'dev-b' and (select device_id is null from board_posts where id = 'pb'));
+select pg_temp.rejects('15-4. 기기 ID 64자 초과 거절', format('insert into board_posts(id,user_id,author_name,title,device_id) values (%L,%L,%L,%L,repeat(%L,65))', 'x8', :'A', '밥', '글', 'd'), '23514');
+delete from board_posts where id = 'pd';
 select pg_temp.rejects('16. 빈 제목 거절', 'update board_posts set title = ''   '' where id = ''pb''', '23514');
 select pg_temp.rejects('17. 제목 60자 초과 거절', 'update board_posts set title = repeat(''가'', 61) where id = ''pb''', '23514');
 select pg_temp.rejects('18. 내용 2000자 초과 거절', 'update board_posts set body = repeat(''가'', 2001) where id = ''pb''', '23514');

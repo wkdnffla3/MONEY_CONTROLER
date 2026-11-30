@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
 import { isSchemaError, newId } from '../lib/outbox';
+import { getDeviceId, isOwn, markOwn } from '../lib/device';
 import { groupComments, sortPosts, upsertRow } from '../lib/board';
 
 const COLS = {
@@ -10,12 +11,14 @@ const COLS = {
 };
 const EMPTY = { posts: [], comments: [] };
 const keyOf = (table) => (table === 'board_posts' ? 'posts' : 'comments');
+// 이 기기에서 쓴 것인지. 022 전(device_id 없음)이면 어느 기기인지 몰라 내 계정이 쓴 것은 모두 내 것으로 봄
+const fromHere = (r, uid) => isOwn(r.id) || (r.device_id ? r.device_id === getDeviceId() : r.author === uid);
 const gone = (table) => new Error(table === 'board_posts' ? '이미 지워진 글이에요.' : '이미 지워진 의견이에요.');
 
 /**
  * 게시판(021) — 온라인 전용, 보낼 목록(outbox)을 거치지 않음. 글 전체는 게시판을 열었을 때(active)만 불러옴.
  * 021 전이면 status 'unsupported' 이고 실시간 구독도 하지 않음.
- * 다른 사람이 쓴 새 글·의견은 onRemote 로 알림에 넘김.
+ * 다른 기기에서 쓴 새 글·의견은 (같은 계정이어도) onRemote 로 알림에 넘김.
  */
 export function useBoard(ledgerId, uid, { active = false, onRemote } = {}) {
   const [data, setData] = useState(EMPTY);
@@ -103,7 +106,7 @@ export function useBoard(ledgerId, uid, { active = false, onRemote } = {}) {
           // 아직 안 불러왔으면 게시판을 열 때 한꺼번에 받음
           if (cur.current?.loaded) change(table, (l) => upsertRow(l, p.new, ev === 'INSERT'));
           else if (cur.current?.loading) cur.current.again = true;
-          if (ev === 'INSERT' && p.new.author !== uid) { try { onRemoteRef.current?.({ table, type: 'INSERT', record: p.new }); } catch { /* 무시 */ } }
+          if (ev === 'INSERT' && !fromHere(p.new, uid)) { try { onRemoteRef.current?.({ table, type: 'INSERT', record: p.new }); } catch { /* 무시 */ } }
         })
         // 삭제 알림은 id만 실려 와서 user_id 필터 구독엔 오지 않음 → 필터 없이 따로 받아 내 목록에 있으면 뺌
         .on('postgres_changes', { event: 'DELETE', schema: 'public', table }, (p) => { if (p?.old?.id) drop(table, p.old.id); });
@@ -127,7 +130,12 @@ export function useBoard(ledgerId, uid, { active = false, onRemote } = {}) {
   const insert = async (table, row, patch) => {
     const my = cur.current;
     if (!my || my.id !== ledgerId) throw new Error('가계부를 불러온 뒤 다시 시도해 주세요.');
-    const { data: rows, error: e } = await supabase.from(table).insert({ ...row, ...patch, user_id: ledgerId }).select(COLS[table]);
+    markOwn([row.id]); // 실시간이 응답보다 먼저 와도 이 기기에는 알리지 않게
+    const full = { ...row, ...patch, user_id: ledgerId };
+    const send = (r) => supabase.from(table).insert(r).select(COLS[table]);
+    let { data: rows, error: e } = await send({ ...full, device_id: getDeviceId() });
+    // 022 전이라 device_id 칸만 없으면 빼고 다시 (알림만 덜 정확)
+    if (e && isSchemaError(e) && /device_id/.test(String(e.message || ''))) ({ data: rows, error: e } = await send(full));
     // 앞서 저장됐는데 응답만 못 받은 경우: 같은 ID 라 두 번 생기지 않음 → 지금 쓴 내용으로 맞춤
     if (e?.code === '23505') { await update(table, row.id, patch); return; }
     if (e?.code === '23503') throw new Error('주제가 지워져서 의견을 남길 수 없어요.');

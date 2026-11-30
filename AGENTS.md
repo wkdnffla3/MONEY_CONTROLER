@@ -46,7 +46,7 @@ src/
 public/sw.js             서비스워커: 화면 network-first, 빌드 파일 cache-first(설치 때 나뉜 화면 파일까지 import를 따라가 모두 저장), push / notificationclick
 src/lib/lazyScreens.js   첫 화면에 필요 없는 화면 목록(React.lazy) + 한가할 때 미리 받기
 src/components/ScreenBoundary.jsx  나뉜 화면 불러오는 중 표시 / 실패 시 "새 버전·새로고침" 안내
-supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~021 내용 포함 · 009·018 예약은 따로)
+supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~022 내용 포함 · 009·018 예약은 따로)
 supabase/00N_*.sql       기존 DB용 업데이트 (번호 순서대로, 여러 번 실행해도 안전하게 작성)
 supabase/functions/push-notify/index.ts   웹 푸시 발송 Edge Function (Deno)
 supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 저장 Edge Function (연결 키 x-pay-token, --no-verify-jwt)
@@ -116,6 +116,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 결제 문자로 입력 | `lib/payText.js` `parsePayText`: 카드 승인 문자·알림 글에서 금액(누적·잔액 제외)·날짜(연도 없으면 오늘 기준, 31일 넘게 미래면 작년)·할부·가맹점(시각 뒤 글자 또는 첫 글자 줄)·카드 이름·취소 여부를 읽음. `matchCard`로 등록 카드와 맞추고 `categoryByMemo`(FormData `categoryFor`)로 같은 가맹점에 예전에 쓴 카테고리. **저장은 사람이 직접**(자동 저장 안 함). 입구 ① 새 내역 창 "📋 결제 문자 붙여넣기"(클립보드, 못 읽으면 붙여 넣는 칸) ② 안드로이드 설치 앱 "공유 → 가계부": manifest `share_target`(POST `/share-target`) → sw.js가 글을 캐시 `ledger-share`의 `/__shared-text`에 넣고 `/?share=1`로 리다이렉트 → App이 `takeSharedText`로 읽고 바로 지움. 서버로 보내지 않음. 취소 문자·금액 없는 글은 채우지 않고 안내  ③ 안드로이드 앱(`android/`): `PayNotificationListener`가 결제처럼 보이는 알림(`PayDetector`)만 골라 "기록할까요?" 알림 → `https://주소/#pay=<글>`로 웹앱을 엶 → App `payFromHash`(hashchange도). # 뒤는 서버로 안 감. 알림의 "바로 기록" 버튼(사람이 누름) = `OpenPayActivity`(알림 지움) → `#paysave=<글>` → App `savePayText`: 기기 캐시·서버 데이터가 준비된 뒤(`ledger.status` ok/error) `payTxData`(예전 카테고리 → 없으면 첫 지출 카테고리, 등록 카드·할부, 이 기기 사람)로 바로 저장 + 되돌리기, ID는 `payTxId(글)` = `pay-`+해시 → 같은 알림 두 번이면 수정 창. 취소·금액 없음은 저장 안 하고 `openFromPayText` 안내 |
 | 저축 목표 (019) | 설정 `goals`(최대 20개, 공유 가계부 공용) `{ id, name(20자), target, base(이미 모은 돈·직접 더한 돈), since, cat?, tag?, due?(YYYY-MM) }`, 검사 `isValidGoals`(outbox). 모은 돈 = `base` + `since` 이후 지출 중 `cat` 카테고리 또는 `tag` 태그(`lib/goals.js` `goalProgress`, 매달 모을 돈 = 남은 돈 ÷ 목표 달까지 남은 달(이번 달 포함)). 가계부 화면 `SavingsGoalsCard`(진행 중·목표 달 가까운 순 3개) → 시트 `GoalManager`(lazy, "모은 돈 더하기" = `base` 증가, 삭제 되돌리기 `withUndo`). 카테고리 이름 변경 시 `cat`도 바꿈. 019 전 DB면 `goals` 작업을 보관하고 019 안내(칸 없음 오류 또는 `save_setting`의 22023) |
 | 카드 알림 자동 저장 (020) | 안드로이드 앱이 무작위 연결 키(64자 16진수, `PayLink.newToken`)를 만들어 웹앱을 `#paylink=<키>`로 엶 → App이 키를 주소에서 지우고 시트 `PayDevices`(lazy) 확인 양식(기기 이름·누가) → `create_pay_device`(서버엔 sha256 해시만, 계정당 5대) → 앱이 `ping`으로 확인하면 연결 완료. 결제 알림 → `AutoSaver` → Edge Function `pay-save`(`x-pay-token`, `pay_device_auth`는 service_role 전용·하루 200건, 가계부는 그때 계정의 지금 가계부) → `_shared/payText.js`로 읽고 `payTxId`(웹앱 "바로 기록"과 같은 ID)로 insert, `device_id`=`pay:<기기ID>`, 예전 카테고리·카드·기기의 사람. `exists`면 조용히, `skip`(취소·금액 없음)·429·오류면 "기록할까요?"로, 401이면 연결 지우고 안내, 인터넷 없음은 보관 후 `PayJobService`. 되돌리기 = `undo`(그 기기 `device_id`인 줄만 → 웹앱에서 고친 내역은 안 지움). 서버 함수 주소는 웹앱 빌드가 만드는 `/ledger-config.json`(`vite.config.js`, 공개 `VITE_SUPABASE_URL`만). 변경 기록의 actor 없음 + `pay-` = "카드 알림 자동 저장". 020은 선택(schemaNeed 대상 아님, `PayDevices`가 안내) |
+| 게시판 알림 대상 (022) | **쓴 기기만 제외**(댓글은 예전처럼 쓴 계정의 모든 기기 제외). push-notify: `device_id`가 같고 그 구독의 계정이 쓴 사람일 때만 제외(남의 기기 ID로 알림을 막지 못하게). 앱 안 배너: `useBoard` `fromHere`(`isOwn` 또는 `device_id` 같음, 값이 없으면 내 계정 글 전부) |
 | 게시판 (021) | 온라인 전용(보낼 목록 안 거침, 백업·변경 기록 제외). `useBoard`: 글 전체는 게시판을 열었을 때만 `fetchAll`, 그 밖엔 테이블이 있는지 한 줄만 조회해 있으면 실시간 구독(021 전이면 구독 안 함). 서버 저장 뒤 화면 반영 → 실패하면 쓴 글이 입력칸에 남음, ID는 클라이언트가 만들어 다시 눌러도 하나(23505면 update). 글·의견 수정·삭제는 쓴 사람만(RLS `author = auth.uid()`), 고칠 수 있는 칸은 title·body만(칸 권한), 시각은 트리거 `board_stamp`. 주제 삭제 시 의견도 삭제(FK cascade, `(post_id, user_id)`로 같은 가계부만). 쓴 사람 이름은 댓글과 같음(`App.commentAuthor`, push-notify `AUTHORED`). 실시간 UPDATE는 바뀌지 않은 긴 칸이 null로 올 수 있어 `upsertRow`가 값 있는 칸만 덮어씀. 알림 종류 `board`(앱 안 배너 + 웹훅 `board_posts`·`board_comments`를 추가하면 푸시), 누르면 `/#board/<글ID>`. 선택 업데이트(schemaNeed 대상 아님, `BoardPage`가 안내). 게시판에선 FAB 없음(목록 위 "새 주제") |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
@@ -145,6 +146,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 007_notifications | `device_id`, `push_subscriptions` | 006 |
 | 008_sharing_favorites | 공유(참여자·초대·RLS 변경·함수), `favorites`, 푸시 구독 `account_id` | 007 |
 | 009_report_schedule | 리포트 예약 (선택, 프로젝트ID·비밀 값을 채워서 실행) | 008, 함수 배포 |
+| 022_board_device | 게시판 글·의견의 쓴 기기 `device_id`(쓴 뒤 못 바꿈). 알림에서 쓴 기기만 빼기. 선택(schemaNeed 대상 아님): 앱은 칸이 없으면 빼고 저장, 함수는 값이 없으면 쓴 계정의 모든 기기 제외 | 021 |
 | 021_board | 게시판 `board_posts`(제목 60·내용 2000자)·`board_comments`(500자) + RLS(읽기·쓰기 = `current_ledger()`, 수정·삭제 = 쓴 사람) + 칸 권한 + `board_stamp` 트리거 + 실시간. 선택(schemaNeed 대상 아님) | 008 |
 | 020_pay_devices | 카드 알림 자동 저장 연결 기기 `pay_devices`(앱 직접 접근 금지, 키는 해시만) + `create_pay_device`·`list_pay_devices`·`delete_pay_device`(authenticated) · `pay_device_auth`(service_role 전용, 하루 한도) | 008 |
 | 019_savings_goals | 저축 목표 `settings.goals`(배열 20개, 16KB) + 017의 `bump_settings_ver`·`save_setting` 칸 목록에 `goals` 추가 | 017 |
@@ -167,7 +169,7 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 - `tests/unit`: 순수 함수.
 - `tests/edge`: Edge Function을 esbuild로 묶어 Node에서 가짜 web-push·DB로 실행.
 - `tests/e2e`: `src/`를 esbuild로 묶되 `@supabase/supabase-js`만 `fake-supabase.js`로 바꾼 앱을 Playwright(크로미움)로 조작. 화면 구성, 메모·링크·자정, 오프라인·재전송·중복 방지, 카테고리 이름 변경, 011 전 DB 보관, 공유 참여, 댓글, 게시판, 변경 기록·되살리기, 서비스 워커 오프라인.
-- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020)·게시판(021).
+- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020)·게시판(021·022).
 - 바꿀 때 같이 고칠 것: 새 DB 칸·테이블 → `fake-supabase.js`의 `MISSING`/`tableMissing`와 SQL 테스트. 화면 문구·클래스 이름 → e2e 선택자. 새 마이그레이션 → `run.mjs`의 `SUITES`.
 - **아직 실제 Supabase 클라우드 위에서의 통합 점검은 자동화하지 않았다.** 크게 바꾼 뒤에는 `docs/integration-checklist.md`(계정 두 개·기기 두 대로 공유·댓글·푸시·오프라인 입력 등)를 직접 확인하길 권한다. 새 기능을 만들면 이 체크리스트에도 확인 항목을 추가한다.
 
