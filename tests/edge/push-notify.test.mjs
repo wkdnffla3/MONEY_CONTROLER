@@ -144,6 +144,25 @@ for (const [table, extra, title] of [['board_posts', { title: '여행지', body:
   assert.equal(sent[0].msg.title, title);
   assert.equal(sent[0].msg.url, '/#board/p1');
 }
+// 022: 쓴 기기(dev1)만 제외, 같은 계정의 다른 기기(dev2)는 받음. 남의 기기 ID를 보내도 그 사람 알림은 못 막음
+for (const [table, extra] of [['board_posts', { title: '여행지' }], ['board_comments', { post_id: 'p1', body: '바다' }]]) {
+  const to = async (device_id) => {
+    sent.length = 0;
+    await call({ type: 'INSERT', table, record: { id: 'p1', user_id: L, author: 'acct-writer', author_name: '준호', ...extra, device_id } });
+    return sent.map((x) => x.endpoint.split('/').pop());
+  };
+  const mine = await to('dev1');
+  assert.ok(!mine.includes('s1') && mine.includes('s2') && mine.includes('s3'), String(mine));
+  const spoof = await to('dev3');
+  assert.ok(spoof.includes('s3'), String(spoof));
+  const none = await to(null); // 예전 앱: 계정의 모든 기기 제외
+  assert.ok(!none.includes('s1') && !none.includes('s2') && none.includes('s3'), String(none));
+}
+// 댓글은 그대로: 기기 ID가 있어도 쓴 계정의 모든 기기 제외
+sent.length = 0;
+await call({ type: 'INSERT', table: 'tx_comments', record: { id: 'c9', user_id: L, tx_id: 't1', author: 'acct-writer', author_name: '준호', body: 'x', device_id: 'dev1' } });
+assert.ok(sent.length >= 1 && sent.every((x) => !/send\/s[12]$/.test(x.endpoint)));
+console.log('ok 8-3. 게시판은 쓴 기기만 제외 (022)');
 console.log('ok 8-2. 게시판 새 주제·의견 푸시');
 // 실제 푸시 서비스가 아닌 주소: 보내지 않고 지움 (012 이전에 저장됐거나 조작된 값)
 sent.length = 0;

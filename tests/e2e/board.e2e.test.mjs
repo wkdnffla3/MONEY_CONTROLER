@@ -131,6 +131,42 @@ describe('게시판', () => {
     await ctx.close();
   });
 
+  test('022: 같은 계정이라도 다른 기기에서 쓴 글은 알림, 이 기기가 쓴 글은 알리지 않음', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed() });
+    const here = await page.evaluate(() => localStorage.getItem('ledger.device') || (localStorage.setItem('ledger.device', 'd-test-here'), 'd-test-here'));
+    await rt(page, 'board_posts', { eventType: 'INSERT', new: post('mine', { author: 'u1', author_name: '민지', device_id: here }) });
+    await page.waitForTimeout(300);
+    assert.doesNotMatch(await text(page, 'body'), /게시판에 주제를 올렸어요/);
+    await rt(page, 'board_posts', { eventType: 'INSERT', new: post('other', { author: 'u1', author_name: '민지', device_id: 'd-other-phone' }) });
+    await page.waitForFunction(() => /게시판에 주제를 올렸어요/.test(document.body.innerText));
+    await tab(page, '게시판');
+    await page.click('.board-head button');
+    await page.fill('#board-title', '기기 저장');
+    await page.click('.board-form button[type="submit"]');
+    await page.waitForFunction(() => !document.querySelector('.board-form'));
+    assert.equal((await db(page)).board_posts.find((p) => p.title === '기기 저장').device_id, here);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+
+  test('022 전 DB: 기기 칸 없이 저장되고 하나만 생김', async () => {
+    const { ctx, page, errs } = await open(env, { seed: seed(), init: ['sessionStorage.setItem("__no022", "1")'] });
+    await tab(page, '게시판');
+    await page.click('.board-head button');
+    await page.fill('#board-title', '옛 DB');
+    await page.click('.board-form button[type="submit"]');
+    await page.waitForSelector('.board-row');
+    await page.click('.board-row');
+    await page.fill('textarea[aria-label="의견 입력"]', '의견');
+    await page.click('button:has-text("남기기")');
+    await page.waitForSelector('.board-comments li');
+    const d = await db(page);
+    assert.deepEqual([d.board_posts.length, d.board_comments.length], [1, 1]);
+    assert.ok(!('device_id' in d.board_posts[0]) && !('device_id' in d.board_comments[0]));
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+
   test('이미 지워진 글에 의견 → 안내하고 쓴 글은 그대로, 응답만 못 받은 글은 다시 눌러도 하나', async () => {
     const { ctx, page, errs } = await open(env, { seed: seed({ board_posts: [post('p1')] }), path: '#board/p1' });
     await page.waitForSelector('.board-post');
