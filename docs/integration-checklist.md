@@ -22,6 +22,7 @@
 - [ ] Edge Functions: `push-notify`가 최신으로 배포됨 (`supabase functions deploy push-notify --no-verify-jwt`)
 - [ ] 함수 비밀 값: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `WEBHOOK_SECRET`
 - [ ] Database Webhooks 3개(INSERT): `transactions`, `shopping_items`, `tx_comments` → `push-notify`, 헤더 `x-webhook-secret`
+- [ ] (할 일을 쓰면) `023_todos.sql` 실행
 - [ ] (게시판을 쓰면) `021_board.sql`·`022_board_device.sql` 실행, 푸시까지 받으려면 Database Webhooks에 `board_posts`, `board_comments`(INSERT) 추가
 - [ ] (리포트를 쓰면) `009_report_schedule.sql` 실행, Database → Cron Jobs에 `ledger-weekly-report`·`ledger-monthly-report`가 있음
 - [ ] Vercel 환경 변수: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`
@@ -88,6 +89,16 @@
 - [ ] 비행기 모드: 이미 본 글은 보이고 쓰기·수정·삭제는 꺼져 있음
 - [ ] 주제에서 휴대폰 뒤로 가기 → 목록, 새 주제를 쓰다가 뒤로 가기 → "닫을까요?" 확인
 - [ ] (push-notify 재배포 + 웹훅 `board_posts`·`board_comments` INSERT 추가 후) 앱을 닫아 둔 휴대폰에 푸시, 누르면 그 주제. 쓴 기기에는 안 오고, (022 실행 후) 같은 계정의 다른 기기에는 옴. 알림 설정에서 "게시판"을 끄면 안 옴
+
+## 6-2. 할 일 (023 실행 후)
+
+- [ ] 023 실행 전: 할 일 탭에 "DB 업데이트(023)가 필요해요" 안내, 다른 탭의 저장·실시간은 정상. 미리 적은 할 일은 023 실행 후 저절로(또는 "다시 확인") 올라감
+- [ ] A가 할 일 추가·완료·수정·삭제 → B 화면에 **새로고침 없이** 반영
+- [ ] 비행기 모드에서 추가·완료 → 연결되면 한 번만 올라감
+- [ ] A가 수정 창을 연 사이 B가 같은 할 일을 고침 → A가 저장하면 "다른 기기에서 먼저 고친 할 일" 알림
+- [ ] 삭제·"완료한 것 지우기" → 되돌리기로 복구
+- [ ] 다른 가계부 계정에는 안 보임
+- [ ] 좁은 휴대폰에서 탭 6개가 한 줄, 마감이 지난 할 일 수가 탭에 보임
 
 ## 7. 푸시 알림 (휴대폰, 앱을 닫거나 다른 앱을 보는 상태)
 

@@ -51,6 +51,7 @@ import FavoritesBar from './components/FavoritesBar';
 import { useComments } from './hooks/useComments';
 import CommentThread from './components/CommentThread';
 import { useBoard } from './hooks/useBoard';
+import { dueCount, toggled, whoToMember } from './lib/todos';
 import { boardPostId, isBoardHash } from './lib/board';
 import SubscriptionFinder from './components/SubscriptionFinder';
 import { detectSubscriptions, findMonthEndSlips, pauseForSlip, ruleFromSuggestion, suggestionStartText } from './lib/subscriptions';
@@ -63,11 +64,11 @@ import ScreenBoundary from './components/ScreenBoundary';
 const {
   TxList, ReportPage, ShoppingPage, ShopItemForm, PurchaseConfirm, RecurringManager, CategoryEditor, ExportForm, BackupPanel, AccountPanel, PrivacyPolicy, CardManager,
   AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen, GoalManager,
-  PayDevices, BoardPage, BoardPostForm,
+  PayDevices, BoardPage, BoardPostForm, TodoPage, TodoForm,
 } = Lazy;
 
-// 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기, #board(/글ID) 면 게시판 (홈 화면 바로가기·뒤로 가기와 맞물림)
-const PAGES = ['list', 'shopping', 'report'];
+// 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기, #todo 면 할 일, #board(/글ID) 면 게시판 (홈 화면 바로가기·뒤로 가기와 맞물림)
+const PAGES = ['list', 'shopping', 'todo', 'report'];
 const pageFromHash = () => { const h = window.location.hash.slice(1); return isBoardHash(window.location.hash) ? 'board' : PAGES.includes(h) ? h : 'ledger'; };
 
 const thisMonth = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() + 1 }; };
@@ -113,7 +114,7 @@ export default function App() {
   conflictRef.current = (list) => {
     const c = list[0];
     const { op, reason } = c;
-    const what = op.kind === 'item' || op.kind === 'itemDel' ? '장보기 물품' : op.kind === 'upsert' || op.kind === 'delete' ? '내역' : null;
+    const what = op.kind === 'item' || op.kind === 'itemDel' ? '장보기 물품' : op.kind === 'todo' || op.kind === 'todoDel' ? '할 일' : op.kind === 'upsert' || op.kind === 'delete' ? '내역' : null;
     const SET_LABEL = { budget: '예산', members: '사람 목록', recurring: '반복 내역', categories: '카테고리', catBudgets: '카테고리별 예산', cards: '카드', favorites: '즐겨찾기', dismissedSubs: '구독 제안' };
     let msg, label;
     if (!what) {
@@ -121,7 +122,7 @@ export default function App() {
       const last = w.charCodeAt(w.length - 1);
       const obj = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 ? '을' : '를'; // 받침 있으면 을
       msg = `다른 기기에서 먼저 ${w}${obj} 바꿔서 내 변경은 저장하지 않았어요`; label = '내 것으로 저장'; }
-    else if (op.kind === 'delete' || op.kind === 'itemDel') { msg = `다른 기기에서 고친 ${what}이라 지우지 않았어요`; label = '그래도 지우기'; }
+    else if (op.kind === 'delete' || op.kind === 'itemDel' || op.kind === 'todoDel') { msg = `다른 기기에서 고친 ${what}이라 지우지 않았어요`; label = '그래도 지우기'; }
     else if (reason === 'deleted') { msg = `다른 기기에서 지운 ${what}이라 저장하지 않았어요`; label = '다시 살리기'; }
     else { msg = `다른 기기에서 먼저 고친 ${what}이라 내 수정은 저장하지 않았어요`; label = '내 것으로 저장'; }
     if (list.length > 1) msg += ` (외 ${list.length - 1}건)`;
@@ -490,6 +491,38 @@ export default function App() {
     }))), `${list.length}개를 살 것에 다시 넣었어요`),
     removeHistory: (ids) => notifySaved(ledger.deleteItems(ids), '구매 기록을 지웠어요'),
   };
+  // ---- 할 일 (023) ----
+  const todos = ledger.todos;
+  const [todoWho, setTodoWho] = useState('all'); // 할 일 화면의 담당 필터
+  const todoWhoValid = todoWho === 'all' || todoWho === SHARED || findMember(members, todoWho) ? todoWho : 'all';
+  const todoActions = {
+    add: (d) => notifySaved(ledger.saveTodo(newId(), { ...d, done: false, doneAt: null, createdAt: Date.now() }), '할 일을 추가했어요'),
+    openNew: (prefill) => setSheet({ kind: 'todo', prefill }),
+    // 수정 창을 연 순간의 내용과 버전을 기억 → 그사이 다른 기기가 고쳤으면 알림 (017)
+    open: (id) => setSheet({ kind: 'todo', id, initial: todos[id], base: ledger.verOf('todo', id) }),
+    toggle: (id) => {
+      if (todos[id]) ledger.saveTodo(id, toggled(todos[id])).catch(fail('저장하지 못했어요'));
+    },
+    remove: (id, base) => {
+      const t = todos[id];
+      closeSheet();
+      ledger.deleteTodo(id, { base })
+        .then(() => show('할 일을 지웠어요', t ? () => ledger.saveTodo(id, t).catch(fail('되돌리지 못했어요')) : undefined))
+        .catch(fail('삭제하지 못했어요'));
+    },
+    clearDone: (ids) => {
+      const list = ids.filter((id) => todos[id]).map((id) => ({ id, data: todos[id] }));
+      ledger.deleteTodos(ids)
+        .then(() => show(`완료한 할 일 ${list.length}개를 지웠어요`, () => ledger.saveTodos(list).catch(fail('되돌리지 못했어요'))))
+        .catch(fail('삭제하지 못했어요'));
+    },
+    recheck: () => ledger.reload().then(() => ledger.syncNow()),
+  };
+  const saveTodo = ({ id, initial, base }, d) => {
+    closeSheet();
+    if (!id) { todoActions.add(d); return; }
+    notifySaved(ledger.saveTodo(id, { ...(todos[id] || initial), ...d }, { base }), '할 일을 고쳤어요');
+  };
   const saveShopItem = (id, data) => { closeSheet(); notifySaved(ledger.saveItem(id, data), id in shopItems ? '수정했어요' : `${data.name} 추가했어요`); };
   const confirmPurchase = (cartIds, opts) => {
     closeSheet();
@@ -810,11 +843,15 @@ export default function App() {
           </div>
         )}
 
-        <NavTabs page={page} onChange={changePage} todoCount={shopSummary.todo - shopSummary.cart} cartCount={shopSummary.cart} />
+        <NavTabs page={page} onChange={changePage} todoCount={shopSummary.todo - shopSummary.cart} cartCount={shopSummary.cart}
+          dueCount={dueCount(todos, todayStr())} />
 
         <ScreenBoundary key={page}>
         {page === 'shopping' ? (
           <ShoppingPage items={shopItems} members={members} defaultMemberId={meId} actions={shop} />
+        ) : page === 'todo' ? (
+          <TodoPage todos={todos} members={members} today={todayStr()} ready={ledger.todosTable}
+            who={todoWhoValid} onWho={setTodoWho} actions={todoActions} />
         ) : page === 'board' ? (
           <BoardPage board={board} uid={uid} online={online} postId={boardPost} nameOf={commentAuthor} actions={boardActions}
             onOpen={(id) => changePage('board', id)} onBack={closeBoardPost}
@@ -895,7 +932,8 @@ export default function App() {
       {/* 게시판은 목록 위 "새 주제" 버튼을 씀 (의견 쓰는 칸을 가리지 않게) */}
       {page !== 'board' && (
         <button type="button" className={`fab ${page === 'shopping' ? 'fab-shop' : ''}`}
-          onClick={() => setSheet({ kind: page === 'shopping' ? 'item' : 'add' })} aria-label={page === 'shopping' ? '물품 추가' : '내역 추가'}>
+          onClick={() => setSheet({ kind: page === 'shopping' ? 'item' : page === 'todo' ? 'todo' : 'add' })}
+          aria-label={page === 'shopping' ? '물품 추가' : page === 'todo' ? '할 일 추가' : '내역 추가'}>
           <PlusIcon />
         </button>
       )}
@@ -904,6 +942,14 @@ export default function App() {
         <Sheet title={sheet.id ? '주제 수정' : '새 주제'} onClose={closeSheet} guard>
           <BoardPostForm key={sheet.id || 'new'} initial={editingPost} online={online}
             onSubmit={(d) => (sheet.id ? boardActions.editPost(sheet.id, d) : boardActions.addPost(d))} />
+        </Sheet>
+      )}
+
+      {sheet?.kind === 'todo' && (
+        <Sheet title={sheet.id ? '할 일 수정' : '할 일 추가'} onClose={closeSheet} guard>
+          <TodoForm key={sheet.id || 'new'} initial={sheet.id ? sheet.initial : null} prefill={sheet.prefill}
+            members={members} defaultMemberId={whoToMember(todoWhoValid)} today={todayStr()} onSubmit={(d) => saveTodo(sheet, d)}
+            onDelete={sheet.id ? () => todoActions.remove(sheet.id, sheet.base) : undefined} />
         </Sheet>
       )}
 

@@ -77,6 +77,22 @@ const toItemRow = (id, userId, i, device) => ({
   memo: i.memo || '', checked: i.checked, status: i.status, paid: i.paid ?? null, tx_id: i.txId ?? null,
   bought_at: i.boughtAt ?? null, created_at: i.createdAt,
 });
+// 할 일 (023)
+const TODO_COLS = 'id,title,memo,due,member_id,done,done_at,created_at';
+const fromTodoRow = (r) => ({
+  title: r.title,
+  memo: r.memo || '',
+  due: r.due ?? null,
+  memberId: r.member_id ?? null,
+  done: !!r.done,
+  doneAt: r.done_at == null ? null : Number(r.done_at),
+  createdAt: Number(r.created_at) || 0,
+});
+const toTodoRow = (id, userId, t) => ({
+  id, user_id: userId, title: t.title, memo: t.memo || '', due: t.due ?? null, member_id: t.memberId ?? null,
+  done: t.done, done_at: t.doneAt ?? null, created_at: t.createdAt,
+});
+const isTodoOp = (op) => op.kind === 'todo' || op.kind === 'todoDel';
 // 설정 칸: DB 업데이트 단계별로 있는 칸이 다름. 최신부터 시도해서 되는 것으로 불러옴
 const SETTINGS_COL_SETS = [
   ['budget', 'members', 'recurring', 'categories', 'cat_budgets', 'cards', 'favorites', 'dismissed_subs', 'goals'], // 019 적용
@@ -104,6 +120,7 @@ const isVersionConflict = (e) => !!e && (String(e.code) === 'LV409' || /version_
 // 서버 줄과 보내려던 내용이 같은지 (같으면 "내가 이미 올린 것"이 응답만 못 받은 경우 → 성공으로 봄)
 const TX_SAME_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'member_id', 'tags', 'card_id', 'inst_months', 'created_at'];
 const ITEM_SAME_KEYS = ['name', 'qty', 'price', 'category', 'member_id', 'memo', 'checked', 'status', 'paid', 'tx_id', 'bought_at', 'created_at'];
+const TODO_SAME_KEYS = ['title', 'memo', 'due', 'member_id', 'done', 'done_at', 'created_at'];
 const norm = (v) => (v === undefined ? null : typeof v === 'number' ? v : (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v));
 const sameRow = (a, b, keys) => keys.every((k) => !(k in b) || sameJson(norm(a[k]), norm(b[k])));
 const sameValue = sameJson; // 키 순서 무시 (서버 jsonb 는 키 순서를 바꿔 돌려줌)
@@ -153,6 +170,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
   const [server, setServer] = useState(EMPTY_STATE); // 서버(또는 캐시)에서 받은 상태 { tx, budget, members }
   const [schemaOutdated, setSchemaOutdated] = useState(false); // DB 업데이트 필요
   const [schemaNeed, setSchemaNeed] = useState(null);           // 먼저 실행할 업데이트 파일 번호
+  const [todosTable, setTodosTable] = useState(null);          // 023(할 일 테이블) 있는지: null 모름, true/false
   const [serverLoaded, setServerLoaded] = useState(false);     // 이번 접속에서 서버 데이터를 한 번 이상 받았는지
   const [today, setToday] = useState(() => new Date().toDateString()); // 날짜가 바뀌면 반복 내역 확인
   const [loadedDay, setLoadedDay] = useState(null); // 서버 데이터를 마지막으로 받은 날 (반복 내역은 오늘 받은 데이터로만 판단)
@@ -207,7 +225,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     const seq = ++loadSeq.current;
     const startedAt = Date.now();
     setStatus((s) => (s === 'ok' ? 'ok' : 'loading'));
-    let txRes, stRes, itRes, txLevel = 0, setLevel = 0, noItemsTable = false, noDeviceCol = false;
+    let txRes, stRes, itRes, todoRes, txLevel = 0, setLevel = 0, noItemsTable = false, noDeviceCol = false;
     try {
       // 내역: member_id 칸이 없으면(003 전) 예전 칸만으로
       const loadTx = async () => {
@@ -233,6 +251,12 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         if (isSchemaError(r.error)) { noItemsTable = true; return { data: null, error: null }; }
         return r;
       };
+      // 할 일: 테이블이 없거나(023 전) 못 받으면 기기에 있던 목록을 그대로 둠. 다른 불러오기는 막지 않음
+      const loadTodos = async () => {
+        const r = await fetchAll(() => supabase.from('todos').select(`${TODO_COLS},version`));
+        if (seq === loadSeq.current && (!r.error || isSchemaError(r.error))) setTodosTable(!r.error);
+        return r;
+      };
       // 007(기기 ID 칸) 적용 여부: 없는 칸을 고르면 오류가 나는 것으로 확인 (줄은 가져오지 않음)
       const probeDevice = async () => {
         const r = await supabase.from('transactions').select('device_id').eq('id', '__probe__');
@@ -243,7 +267,8 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         const r = await supabase.from('transactions').select('version').eq('id', '__probe__');
         verRef.current = !r.error ? true : isSchemaError(r.error) ? false : null;
       }
-      [txRes, stRes, itRes] = await Promise.all([loadTx(), loadSettings(), loadItems(), probeDevice().catch(() => {})]);
+      [txRes, stRes, itRes, todoRes] = await Promise.all([loadTx(), loadSettings(), loadItems(),
+        loadTodos().catch((e) => ({ error: e })), probeDevice().catch(() => {})]);
     } catch (e) {
       txRes = { error: e };
     }
@@ -281,7 +306,9 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     const items = itRes?.data && !itRes.error
       ? Object.fromEntries(itRes.data.map((r) => [r.id, fromItemRow(r)]))
       : serverRef.current.items || {}; // 못 받았으면 기존 목록 유지
-    const next = { ...EMPTY_STATE, tx: Object.fromEntries(txRes.data.map((r) => [r.id, fromRow(r)])), items };
+    const gotTodos = !!todoRes?.data && !todoRes.error;
+    const todos = gotTodos ? Object.fromEntries(todoRes.data.map((r) => [r.id, fromTodoRow(r)])) : serverRef.current.todos || {};
+    const next = { ...EMPTY_STATE, tx: Object.fromEntries(txRes.data.map((r) => [r.id, fromRow(r)])), items, todos };
     for (const [col, val] of Object.entries(stRes?.data || {})) {
       const kind = KIND_BY_COLUMN[col];
       if (kind) next[kind] = sanitizeSetting(kind, kind === 'budget' ? Number(val) || 0 : val);
@@ -292,6 +319,11 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       for (const r of txRes.data) if (r.version != null) ver[`tx:${r.id}`] = Number(r.version);
       if (itRes?.data && !itRes.error) for (const r of itRes.data) if (r.version != null) ver[`item:${r.id}`] = Number(r.version);
       else for (const [k, v] of Object.entries(serverRef.current._ver || {})) if (k.startsWith('item:')) ver[k] = v;
+      if (gotTodos) {
+        for (const r of todoRes.data) ver[`todo:${r.id}`] = Number(r.version) || 1;
+      } else {
+        for (const [k, v] of Object.entries(serverRef.current._ver || {})) if (k.startsWith('todo:')) ver[k] = v;
+      }
       const sv = stRes?.data?.ver;
       for (const [kind, d] of Object.entries(SETTINGS)) ver[`set:${kind}`] = Number(sv?.[d.column]) || 0;
       next._ver = ver;
@@ -315,17 +347,18 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     try {
       const device = deviceColRef.current && getDeviceId();
       const checked = verRef.current === true && op.base !== undefined; // 버전 확인해서 저장
-      // 내역·물품: 버전 조건을 붙여 추가/수정/삭제
-      if (checked && (op.kind === 'upsert' || op.kind === 'item' || op.kind === 'delete' || op.kind === 'itemDel')) {
+      // 내역·물품·할 일: 버전 조건을 붙여 추가/수정/삭제
+      const isTodo = isTodoOp(op);
+      if (checked && (isTodo || op.kind === 'upsert' || op.kind === 'item' || op.kind === 'delete' || op.kind === 'itemDel')) {
         const isTx = op.kind === 'upsert' || op.kind === 'delete';
-        const table = isTx ? 'transactions' : 'shopping_items';
-        const cols = isTx ? TX_COL_SETS[legacyRef.current] : ITEM_COLS;
-        const keys = isTx ? TX_SAME_KEYS : ITEM_SAME_KEYS;
+        const table = isTx ? 'transactions' : isTodo ? 'todos' : 'shopping_items';
+        const cols = isTx ? TX_COL_SETS[legacyRef.current] : isTodo ? TODO_COLS : ITEM_COLS;
+        const keys = isTx ? TX_SAME_KEYS : isTodo ? TODO_SAME_KEYS : ITEM_SAME_KEYS;
         const fetchRow = async () => {
           const r = await withTimeout(Promise.resolve(supabase.from(table).select(`${cols},version`).eq('id', op.id)), SEND_TIMEOUT_MS);
           return r.error ? { error: r.error } : { row: (r.data || [])[0] || null };
         };
-        if (op.kind === 'delete' || op.kind === 'itemDel') {
+        if (op.kind === 'delete' || op.kind === 'itemDel' || op.kind === 'todoDel') {
           if (op.base === null) return await withTimeout(Promise.resolve(supabase.from(table).delete().eq('id', op.id)), SEND_TIMEOUT_MS);
           const r = await withTimeout(Promise.resolve(supabase.from(table).delete().eq('id', op.id).eq('version', op.base).select('id')), SEND_TIMEOUT_MS);
           if (r.error) return r;
@@ -334,7 +367,8 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
           if (f.error) return f;
           return f.row ? { conflict: 'changed', row: f.row } : { error: null, version: null };
         }
-        const row = isTx ? toRow(op.id, userId, op.data, legacyRef.current, device) : toItemRow(op.id, userId, op.data, device);
+        const row = isTx ? toRow(op.id, userId, op.data, legacyRef.current, device)
+          : isTodo ? toTodoRow(op.id, userId, op.data) : toItemRow(op.id, userId, op.data, device);
         if (op.base === null) {
           const r = await withTimeout(Promise.resolve(supabase.from(table).insert(row).select('version')), SEND_TIMEOUT_MS);
           if (!r.error) return { error: null, version: Number(r.data?.[0]?.version) || 1 };
@@ -384,6 +418,8 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       else if (op.kind === 'delete') req = supabase.from('transactions').delete().eq('id', op.id);
       else if (op.kind === 'item') req = supabase.from('shopping_items').upsert(toItemRow(op.id, userId, op.data, device));
       else if (op.kind === 'itemDel') req = supabase.from('shopping_items').delete().eq('id', op.id);
+      else if (op.kind === 'todo') req = supabase.from('todos').upsert(toTodoRow(op.id, userId, op.data));
+      else if (op.kind === 'todoDel') req = supabase.from('todos').delete().eq('id', op.id);
       // 카테고리 이름 변경: 이 가계부에서 그 이름을 쓰는 내역을 서버가 한 번에 바꿈 (요청 1번, 다른 칸은 그대로)
       // 다시 보내도 이미 바뀐 뒤라 아무 일도 없어서 안전.
       // 013 이후: DB 함수 rename_category → 변경 기록에 내역마다 남기지 않아 빠름.
@@ -477,6 +513,12 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
             skipped.add(op.opId);
             continue;
           }
+          // 할 일인데 023 전 DB → 버리지 않고 보관, 안내는 할 일 화면에서만 (다른 기능의 업데이트 안내와 섞이지 않게)
+          if (isTodoOp(op) && isSchemaError(e)) {
+            setTodosTable(false);
+            skipped.add(op.opId);
+            continue;
+          }
           if (isSchemaError(e)) {
             setSchemaOutdated(true);
             // 내역 저장이 member_id 때문에 실패했다면 예전 형식으로 한 번 더 (사람 없는 내역은 이걸로 저장됨)
@@ -496,6 +538,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
           droppedAny = true;
           continue;
         }
+        if (isTodoOp(op)) setTodosTable(true); // 켜 둔 사이 023 을 실행한 경우
         if (version !== undefined && op.base !== undefined) {
           const k = verKey(op);
           ownMoves.current.set(k, [...(ownMoves.current.get(k) || []), [op.base, version]].slice(-10));
@@ -639,6 +682,23 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       window.removeEventListener('storage', onStorage);
     };
   }, [userId, load]);
+
+  // ---- 할 일 실시간 ----
+  // 없는 테이블을 구독하면 같은 채널의 다른 구독까지 실패하므로, 023이 있는 걸 확인한 뒤 따로 구독
+  useEffect(() => {
+    if (!userId || !supabase || !todosTable) return undefined;
+    let timer = null;
+    const scheduleLoad = () => { clearTimeout(timer); timer = setTimeout(load, 400); };
+    const channel = supabase
+      .channel(`todos-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'todos', filter: `user_id=eq.${userId}` }, scheduleLoad)
+      // 삭제는 필터 없이 따로 (위 내역·물품과 같은 이유)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'todos' }, (p) => {
+        if (p?.old?.id && serverRef.current.todos?.[p.old.id]) scheduleLoad();
+      })
+      .subscribe();
+    return () => { clearTimeout(timer); supabase.removeChannel(channel); };
+  }, [userId, todosTable, load]);
 
   // ---- 다시 연결되면 바로 전송 (오프라인 → 온라인으로 바뀔 때만) ----
   const wasOnline = useRef(online);
@@ -812,6 +872,11 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
   const saveItem = useCallback((id, data) => enqueue({ opId: newId(), kind: 'item', id, data }), [enqueue]);
   const deleteItems = useCallback((ids) => enqueueMany(ids.map((id) => ({ opId: newId(), kind: 'itemDel', id }))), [enqueueMany]);
   const updateItems = useCallback((list) => enqueueMany(list.map(({ id, data }) => ({ opId: newId(), kind: 'item', id, data }))), [enqueueMany]);
+  // ---- 할 일 ----
+  const saveTodo = useCallback((id, data, opts = {}) => enqueue({ opId: newId(), kind: 'todo', id, data, ...(opts.base !== undefined ? { base: opts.base } : {}) }), [enqueue]);
+  const saveTodos = useCallback((list) => enqueueMany(list.map(({ id, data }) => ({ opId: newId(), kind: 'todo', id, data }))), [enqueueMany]);
+  const deleteTodo = useCallback((id, opts = {}) => enqueue({ opId: newId(), kind: 'todoDel', id, ...(opts.base !== undefined ? { base: opts.base } : {}) }), [enqueue]);
+  const deleteTodos = useCallback((ids) => enqueueMany(ids.map((id) => ({ opId: newId(), kind: 'todoDel', id }))), [enqueueMany]);
   /**
    * 결제 확정: 가계부 내역 + 물품 '구매 완료'를 한 번에 목록에 넣음.
    * 내역 ID가 고정이라 재전송·두 번 누르기에도 가계부에는 한 번만 기록됨 (lib/shopping.js 참고).
@@ -859,6 +924,8 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     budget: view.budget,
     members: view.members,
     items: view.items,
+    todos: view.todos,
+    todosTable,
     recurring: view.recurring,
     categories: view.categories,
     catBudgets: view.catBudgets,
@@ -889,6 +956,10 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     saveItem,
     updateItems,
     deleteItems,
+    saveTodo,
+    saveTodos,
+    deleteTodo,
+    deleteTodos,
     confirmPurchase,
     reload: load,
     syncNow: flush,

@@ -83,7 +83,7 @@ export default function BackupPanel({ ledger, ledgerId, online, onToast }) {
       <section className="bk-sec">
         <h4>백업 파일 받기</h4>
         <p className="hint">내역 {n(txCount)}건, 장보기 {n(itemCount)}개, 설정(예산·반복·카테고리·카드·즐겨찾기 등)을 파일 하나로 받아요.
-          휴대폰을 바꾸거나 실수로 지웠을 때 되돌릴 수 있어요. 댓글·변경 기록은 들어가지 않아요.</p>
+          휴대폰을 바꾸거나 실수로 지웠을 때 되돌릴 수 있어요. 할 일·댓글·변경 기록은 들어가지 않아요.</p>
         <p className="bk-last">이 기기에서 마지막 백업: <b>{ago(last)}</b></p>
         <button type="button" className="btn primary" onClick={download}>백업 파일 받기</button>
       </section>

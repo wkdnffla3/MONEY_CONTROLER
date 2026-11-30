@@ -200,6 +200,20 @@ export function isValidItem(i) {
     && (i.boughtAt == null || isDateStr(i.boughtAt));
 }
 
+/** 할 일 (023) */
+export const MAX_TODO = 100;
+export function isValidTodo(t) {
+  const isTime = (v) => Number.isSafeInteger(v) && v >= 0;
+  return !!t && typeof t === 'object'
+    && isStr(t.title, MAX_TODO) && !!t.title.trim()
+    && typeof (t.memo ?? '') === 'string' && (t.memo ?? '').length <= MAX_MEMO
+    && (t.due == null || isDateStr(t.due))
+    && (t.memberId == null || isStr(t.memberId, 64))
+    && typeof t.done === 'boolean'
+    && (t.doneAt == null || isTime(t.doneAt))
+    && isTime(t.createdAt);
+}
+
 export function isValidOp(o) {
   if (!o || typeof o !== 'object' || !isStr(String(o.opId ?? ''), 64)) return false;
   // base: 이 작업을 만들 때 본 서버 버전 (017). undefined = 모름(확인 없이 저장), null = 서버에 없음(새로 추가)
@@ -208,6 +222,8 @@ export function isValidOp(o) {
   if (o.kind === 'delete') return isStr(o.id, 64);
   if (o.kind === 'item') return isStr(o.id, 64) && isValidItem(o.data);
   if (o.kind === 'itemDel') return isStr(o.id, 64);
+  if (o.kind === 'todo') return isStr(o.id, 64) && isValidTodo(o.data);
+  if (o.kind === 'todoDel') return isStr(o.id, 64);
   // 카테고리 이름 변경: 서버에서 한 번에 바꿈 (내역마다 따로 보내지 않음)
   if (o.kind === 'renameCat') return (o.type === 'expense' || o.type === 'income') && isStr(o.from, 20) && isStr(o.to, 20) && o.from !== o.to;
   if (isSetting(o.kind)) return SETTINGS[o.kind].valid(o.value);
@@ -253,7 +269,9 @@ export const readCache = (uid) => {
   const tx = Object.fromEntries(Object.entries(c.tx).filter(([id, t]) => isStr(id, 64) && isValidTx(t)));
   const items = c.items && typeof c.items === 'object'
     ? Object.fromEntries(Object.entries(c.items).filter(([id, i]) => isStr(id, 64) && isValidItem(i))) : {};
-  const out = { tx, items };
+  const todos = c.todos && typeof c.todos === 'object'
+    ? Object.fromEntries(Object.entries(c.todos).filter(([id, t]) => isStr(id, 64) && isValidTodo(t))) : {};
+  const out = { tx, items, todos };
   for (const k of Object.keys(SETTINGS)) out[k] = cleanSetting(k, c[k]);
   // 서버 버전 표(017): 앱을 다시 열어 오프라인으로 고쳐도 "본 버전" 기준으로 확인되게 같이 보관
   if (c._ver && typeof c._ver === 'object' && !Array.isArray(c._ver)) {
@@ -264,12 +282,12 @@ export const readCache = (uid) => {
 export const writeCache = (uid, state, remember) => {
   const kind = remember ? 'local' : 'session';
   remove(cKey(uid));
-  const data = { tx: state.tx, items: state.items, savedAt: Date.now() };
+  const data = { tx: state.tx, items: state.items, todos: state.todos, savedAt: Date.now() };
   for (const k of Object.keys(SETTINGS)) data[k] = state[k];
   if (state._ver) data._ver = state._ver;
   return write(cKey(uid), data, kind);
 };
-export const EMPTY_STATE = Object.freeze({ tx: {}, items: {}, ...Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, d.empty])) });
+export const EMPTY_STATE = Object.freeze({ tx: {}, items: {}, todos: {}, ...Object.fromEntries(Object.entries(SETTINGS).map(([k, d]) => [k, d.empty])) });
 
 /** 로그아웃 시 이 기기에서 해당 사용자의 가계부 데이터 삭제 */
 export const clearUserData = (uid) => { remove(cKey(uid)); remove(qKey(uid)); };
@@ -277,17 +295,18 @@ export const clearUserData = (uid) => { remove(cKey(uid)); remove(qKey(uid)); };
 // ---------- 목록 정리 ----------
 /** 새 작업을 목록에 넣으면서 같은 대상에 대한 이전 작업을 지움 */
 /** 두 작업이 같은 대상을 바꾸는지 (같은 내역 ID, 또는 같은 종류의 설정) */
-// 대상 키: 설정은 종류별, 내역은 tx:ID, 장보기 물품은 item:ID (서로 섞이지 않게)
+// 대상 키: 설정은 종류별, 내역은 tx:ID, 장보기 물품은 item:ID, 할 일은 todo:ID (서로 섞이지 않게)
 // 이름 변경은 순서대로 모두 실행돼야 해서(가→나 다음 나→다) 합치지 않음
 const targetKey = (o) => (isSetting(o.kind) ? `set:${o.kind}`
   : o.kind === 'renameCat' ? `rename:${o.opId}`
+  : o.kind === 'todo' || o.kind === 'todoDel' ? `todo:${o.id}`
   : o.kind === 'item' || o.kind === 'itemDel' ? `item:${o.id}` : `tx:${o.id}`);
 export const sameTarget = (a, b) => targetKey(a) === targetKey(b);
 
 // ---------- 버전 확인 (017) ----------
 // 서버 상태의 _ver = { 'tx:ID': 3, 'item:ID': 1, 'set:budget': 2, ... } (017 전 DB면 없음)
 export const verKey = targetKey;
-const VERSIONED = new Set(['upsert', 'delete', 'item', 'itemDel']);
+const VERSIONED = new Set(['upsert', 'delete', 'item', 'itemDel', 'todo', 'todoDel']);
 export const isVersioned = (op) => VERSIONED.has(op.kind) || isSetting(op.kind);
 
 /**
@@ -334,12 +353,14 @@ export const removeOp = (queue, opId) => queue.filter((o) => o.opId !== opId);
 
 /** 서버에서 받은 상태 { tx, budget, members, ... } 위에 아직 못 보낸 작업을 덮어서 화면용 상태를 만듦 */
 export function applyQueue(state, queue) {
-  const next = { ...EMPTY_STATE, ...state, tx: { ...state.tx }, items: { ...(state.items || {}) } };
+  const next = { ...EMPTY_STATE, ...state, tx: { ...state.tx }, items: { ...(state.items || {}) }, todos: { ...(state.todos || {}) } };
   for (const op of queue) {
     if (op.kind === 'upsert') next.tx[op.id] = op.data;
     else if (op.kind === 'delete') delete next.tx[op.id];
     else if (op.kind === 'item') next.items[op.id] = op.data;
     else if (op.kind === 'itemDel') delete next.items[op.id];
+    else if (op.kind === 'todo') next.todos[op.id] = op.data;
+    else if (op.kind === 'todoDel') delete next.todos[op.id];
     else if (op.kind === 'renameCat') {
       for (const [id, t] of Object.entries(next.tx)) {
         if (t.type === op.type && t.category === op.from) next.tx[id] = { ...t, category: op.to };
