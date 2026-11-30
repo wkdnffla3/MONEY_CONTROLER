@@ -105,6 +105,18 @@ $env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USE
 - 승인 취소·금액을 못 읽은 알림, 하루 200건 넘게 오면 예전처럼 "기록할까요?"로 물어봐요
 - 공유 가계부에 참여 중이면 그 가계부에 저장돼요(참여·나가기를 따라감)
 
+## 4-2. 푸시 알림 (1.1.1~)
+
+새 내역·댓글·게시판 등의 웹 푸시가 크롬 대신 **"가계부" 앱 이름**으로 와요(알림 위임). 1.1.0까지는 크롬 알림으로 왔어요.
+
+1. 1.1.1을 설치하고 **앱을 한 번 열기**
+2. 휴대폰 설정 → 애플리케이션 → 가계부 → **알림 허용**
+3. 앱의 ☰ → 🔔 알림 설정 → **푸시 켜기** (이미 켜짐이면 껐다 켜기)
+4. 앱을 닫고 **다른 기기**에서 내역을 추가해 확인 ("테스트 알림"은 이 기기의 표시만 확인)
+
+- 주소창 없이 열려야(assetlinks 등록) 동작해요. 크롬이 아닌 브라우저로 열리면 알림 위임이 안 될 수 있어요
+- 기기에 설치한 크롬 홈 화면 앱(PWA)이나 크롬 화면과 구독을 함께 써서, 한쪽에서 끄면 같이 꺼져요
+
 ## 5. 잘 안 될 때
 
 | 증상 | 확인 |
@@ -117,11 +129,12 @@ $env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USE
 | 자동 저장 "가계부 서버 주소를 받지 못했어요" | 웹앱을 다시 배포했는지(`/ledger-config.json`), 휴대폰 인터넷 |
 | 자동 저장 "아직 연결되지 않았어요" | 가계부 화면에서 "연결하기"를 눌렀는지, 같은 계정으로 로그인했는지, 020 실행 여부 |
 | 자동 저장이 안 되고 계속 "기록할까요?" | 연결이 끊겼거나(웹앱에서 끊음) `pay-save` 함수 배포 여부 → 대시보드 Edge Functions → pay-save → Logs |
+| 푸시가 크롬 이름으로 오거나 안 옴 | 1.1.1 이상인지, 앱 위에 주소창이 없는지, 휴대폰 설정에서 가계부·크롬 알림 허용 → 앱을 열고 푸시 껐다 켜기 |
 | 앱 위에 주소창이 보임 | 2단계의 assetlinks.json 등록, 배포 후 앱 삭제·재설치 |
 
 ## 개발 메모
 
-- 구조: `MainActivity`(아이콘 → 처음엔 설정, 그다음 웹앱) · `LauncherActivity`(androidbrowserhelper, 웹앱을 Trusted Web Activity로) · `PayNotificationListener`(알림 읽기) · `PayDetector`(결제 알림 판별·주소 만들기, 단위 테스트 `app/src/test`) · `Notifier`("기록할까요?" 알림) · `SetupActivity`(설정 화면) · `Prefs`(앱별 켜기·끄기·자동 저장 연결 키, 기기에만 저장) · 자동 저장: `PayLink`(연결 키·주소 계산, 단위 테스트) · `PayApi`(서버 함수 호출) · `AutoSaver`(저장·보관·되돌리기·연결 확인) · `PayJobService`(인터넷 연결되면 보관분 전송) · `UndoReceiver`(되돌리기 버튼)
+- 구조: `MainActivity`(아이콘 → 처음엔 설정, 그다음 웹앱) · `LauncherActivity`(androidbrowserhelper, 웹앱을 Trusted Web Activity로) · `PayNotificationListener`(알림 읽기) · `PayDetector`(결제 알림 판별·주소 만들기, 단위 테스트 `app/src/test`) · `Notifier`("기록할까요?" 알림) · `SetupActivity`(설정 화면) · `Prefs`(앱별 켜기·끄기·자동 저장 연결 키, 기기에만 저장) · 자동 저장: `PayLink`(연결 키·주소 계산, 단위 테스트) · `PayApi`(서버 함수 호출) · `AutoSaver`(저장·보관·되돌리기·연결 확인) · `PayJobService`(인터넷 연결되면 보관분 전송) · `UndoReceiver`(되돌리기 버튼) · 푸시: 라이브러리의 `DelegationService`·`NotificationPermissionRequestActivity`(매니페스트에만 등록, 직접 만든 코드 없음)
 - 웹앱 쪽: `src/lib/shareTarget.js` `payTextFromHash` → `App.openFromPayText` → `src/lib/payText.js` `parsePayText`
 - 웹앱 주소·앱 ID: `android/gradle.properties`의 `LEDGER_HOST`, `LEDGER_APP_ID`
 - 가계부(LauncherActivity)는 항상 `MainActivity.ledgerIntent`(NEW_TASK + 주소)로 연다. 그냥 `new Intent(this, LauncherActivity.class)`로 열면 라이브러리가 "이미 열려 있음"으로 보고 바로 닫아 아무 일도 안 일어남
