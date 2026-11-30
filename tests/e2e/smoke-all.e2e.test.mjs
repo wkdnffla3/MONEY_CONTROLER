@@ -36,7 +36,7 @@ for (const width of [320, 360, 1280]) {
       const w = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(w <= 1, `${where}: 가로 넘침 ${w}px`);
     };
-    for (const t of ['가계부', '내역', '장보기', '리포트']) {
+    for (const t of ['가계부', '내역', '장보기', '리포트', '게시판']) {
       await tab(page, t);
       await page.waitForTimeout(250);
       if (process.env.DBG) console.log(t, JSON.stringify(await page.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > W + 1 && ![...e.children].some((c) => c.getBoundingClientRect().right > W + 1)).slice(0, 12).map((e) => `${e.tagName}.${e.className} r=${Math.round(e.getBoundingClientRect().right)}`); })));

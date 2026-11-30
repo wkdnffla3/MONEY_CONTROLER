@@ -1,7 +1,7 @@
 // 알림 문구 만들기 — 앱(앱 안 알림)과 Edge Function(웹 푸시)이 같은 파일을 씀.
 // 브라우저와 Deno 둘 다에서 돌아가도록 외부 라이브러리 없이 작성.
 
-export const NOTIFY_KINDS = ['tx', 'shop', 'purchase', 'comment', 'weekly', 'monthly', 'budget', 'cardDue'];
+export const NOTIFY_KINDS = ['tx', 'shop', 'purchase', 'comment', 'board', 'weekly', 'monthly', 'budget', 'cardDue'];
 
 export const DEFAULT_PREFS = Object.freeze({
   inapp: true,        // 앱이 열려 있을 때 화면 위 알림
@@ -9,6 +9,7 @@ export const DEFAULT_PREFS = Object.freeze({
   shop: true,         // 장보기 물품 추가
   purchase: true,     // 장보기 결제 확정
   comment: true,      // 내역 댓글
+  board: true,        // 게시판 새 주제·의견 (021)
   weekly: true,       // 주간 리포트 (월요일 오전 9시, 웹 푸시)
   monthly: true,      // 월간 리포트 (매월 1일 오전 9시, 웹 푸시)
   budget: true,       // 예산 80%·100% 넘음 (이번 달 예산·카테고리별 예산)
@@ -25,7 +26,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function normalizePrefs(p) {
   const src = p && typeof p === 'object' ? p : {};
   const out = { ...DEFAULT_PREFS };
-  for (const k of ['inapp', 'tx', 'shop', 'purchase', 'comment', 'weekly', 'monthly', 'budget', 'cardDue', 'quiet']) if (typeof src[k] === 'boolean') out[k] = src[k];
+  for (const k of ['inapp', 'tx', 'shop', 'purchase', 'comment', 'board', 'weekly', 'monthly', 'budget', 'cardDue', 'quiet']) if (typeof src[k] === 'boolean') out[k] = src[k];
   if (HHMM.test(src.quietStart)) out.quietStart = src.quietStart;
   if (HHMM.test(src.quietEnd)) out.quietEnd = src.quietEnd;
   if (typeof src.tz === 'string' && src.tz.length <= 64) {
@@ -120,6 +121,21 @@ export function buildNotification({ table, type = 'INSERT', record, members = []
       body: clip(record.body, 80),
       tag: `comment-${record.id}`,
       url: `/?tx=${encodeURIComponent(record.tx_id)}`,
+    };
+  }
+
+  if (table === 'board_posts' || table === 'board_comments') {
+    const isPost = table === 'board_posts';
+    const text = isPost ? record.title : record.body;
+    const postId = isPost ? record.id : record.post_id;
+    if (typeof postId !== 'string' || !String(text ?? '').trim()) return null;
+    const name = clip(record.author_name, 12);
+    return {
+      kind: 'board',
+      title: `${name ? `${name}님이` : '누군가'} 게시판에 ${isPost ? '주제를 올렸어요' : '의견을 남겼어요'}`,
+      body: clip(text, 80),
+      tag: `${isPost ? 'bpost' : 'bcomment'}-${record.id}`,
+      url: `/#board/${encodeURIComponent(postId)}`,
     };
   }
 

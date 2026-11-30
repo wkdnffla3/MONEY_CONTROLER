@@ -50,6 +50,8 @@ import { clearUserData } from './lib/outbox';
 import FavoritesBar from './components/FavoritesBar';
 import { useComments } from './hooks/useComments';
 import CommentThread from './components/CommentThread';
+import { useBoard } from './hooks/useBoard';
+import { boardPostId, isBoardHash } from './lib/board';
 import SubscriptionFinder from './components/SubscriptionFinder';
 import { detectSubscriptions, findMonthEndSlips, pauseForSlip, ruleFromSuggestion, suggestionStartText } from './lib/subscriptions';
 import { isValidItem, isValidTx } from './lib/outbox';
@@ -61,12 +63,12 @@ import ScreenBoundary from './components/ScreenBoundary';
 const {
   TxList, ReportPage, ShoppingPage, ShopItemForm, PurchaseConfirm, RecurringManager, CategoryEditor, ExportForm, BackupPanel, AccountPanel, PrivacyPolicy, CardManager,
   AdvancedSearch, NotificationSettings, SharePanel, FavoritesManager, ActivityLog, MembersForm, BudgetForm, AuthScreen, NewPasswordScreen, GoalManager,
-  PayDevices,
+  PayDevices, BoardPage, BoardPostForm,
 } = Lazy;
 
-// 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기 (홈 화면 바로가기·뒤로 가기와 맞물림)
+// 페이지: 주소 끝이 #list 면 내역, #shopping 이면 장보기, #board(/글ID) 면 게시판 (홈 화면 바로가기·뒤로 가기와 맞물림)
 const PAGES = ['list', 'shopping', 'report'];
-const pageFromHash = () => { const h = window.location.hash.slice(1); return PAGES.includes(h) ? h : 'ledger'; };
+const pageFromHash = () => { const h = window.location.hash.slice(1); return isBoardHash(window.location.hash) ? 'board' : PAGES.includes(h) ? h : 'ledger'; };
 
 const thisMonth = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() + 1 }; };
 
@@ -91,6 +93,14 @@ export default function App() {
   // 실시간 댓글 알림 배너도 쓴 사람 이름을 계정 기준으로 (commentAuthorRef: 아래 commentAuthor)
   const commentAuthorRef = useRef(null);
   const comments = useComments(ledgerId, auth.user?.id, {
+    onRemote: (n) => notifyRef.current?.(n?.record && commentAuthorRef.current
+      ? { ...n, record: { ...n.record, author_name: commentAuthorRef.current(n.record) } } : n),
+  });
+  // 게시판 (021): 열었을 때만 글을 불러오고, 다른 사람의 새 글·의견은 알림으로
+  const [page, setPage] = useState(pageFromHash);
+  const [boardPost, setBoardPost] = useState(() => boardPostId(window.location.hash)); // 열어 둔 주제 (없으면 목록)
+  const board = useBoard(ledgerId, auth.user?.id, {
+    active: page === 'board',
     onRemote: (n) => notifyRef.current?.(n?.record && commentAuthorRef.current
       ? { ...n, record: { ...n.record, author_name: commentAuthorRef.current(n.record) } } : n),
   });
@@ -139,11 +149,10 @@ export default function App() {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     setShowPrivacy(false);
   };
-  const [page, setPage] = useState(pageFromHash);
   const pageRef = useRef(page);
   pageRef.current = page;
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => { setPage(pageFromHash()); setBoardPost(boardPostId(window.location.hash)); };
     window.addEventListener('popstate', onHash);
     window.addEventListener('hashchange', onHash);
     return () => { window.removeEventListener('popstate', onHash); window.removeEventListener('hashchange', onHash); };
@@ -357,6 +366,9 @@ export default function App() {
   const openNotified = (url) => {
     const u = String(url || '');
     const txId = new URLSearchParams(u.split('?')[1]?.split('#')[0] || '').get('tx');
+    // 게시판 알림 → 그 주제
+    const hash = u.includes('#') ? u.slice(u.indexOf('#')) : '';
+    if (isBoardHash(hash)) { changePage('board', boardPostId(hash)); return; }
     // 장보기 알림 → 장보기, 월간 리포트 → 리포트, 새 내역·댓글 → 내역
     changePage(u.includes('#shopping') ? 'shopping' : u.includes('#report') ? 'report' : 'list');
     if (txId) setSheet({ kind: 'edit', id: txId }); // 댓글 알림 → 그 내역 열기
@@ -431,13 +443,17 @@ export default function App() {
   // ---- 장보기 ----
   const shopItems = ledger.items;
   const shopSummary = useMemo(() => summarizeShopping(Object.values(shopItems)), [shopItems]);
-  const changePage = (p) => {
+  // post: 게시판에서 열 주제 (없으면 목록)
+  const changePage = (p, post = null) => {
     setPage(p);
+    setBoardPost(p === 'board' ? post : null);
     setSheet(null);
     // 시트가 열려 있었으면 그 기록 자리를 새 탭 주소로 바꿈 (닫을 때 되돌리다 탭 이동이 취소되지 않게)
     const how = sheetEntry.current ? 'replaceState' : 'pushState';
     sheetEntry.current = false;
-    if (p !== 'ledger') window.history[how](null, '', `${window.location.pathname}#${p}`);
+    // board: 목록에서 연 주제면 "← 목록"이 뒤로 가기와 같게 (기록이 쌓이지 않게)
+    const state = post ? { boardFromList: page === 'board' && !boardPost } : null;
+    if (p !== 'ledger') window.history[how](state, '', `${window.location.pathname}#${p}${post ? `/${post}` : ''}`);
     else window.history[how](null, '', window.location.pathname);
     window.scrollTo(0, 0);
   };
@@ -576,6 +592,26 @@ export default function App() {
     return person || (p.email ? p.email.split('@')[0] : c.author_name);
   };
   commentAuthorRef.current = commentAuthor;
+
+  // ---- 게시판 (021, 온라인 전용) ----
+  const closeBoardPost = () => {
+    if (window.history.state?.boardFromList) { window.history.back(); return; }
+    window.history.replaceState(null, '', `${window.location.pathname}#board`);
+    setBoardPost(null);
+  };
+  const boardActions = {
+    addPost: (d) => board.addPost(d, myName).then(() => { closeSheet(); show('주제를 올렸어요'); }),
+    editPost: (id, d) => board.editPost(id, d).then(() => { closeSheet(); show('주제를 고쳤어요'); }),
+    removePost: (id) => board.removePost(id).then(() => { show('주제를 지웠어요'); if (boardPostId(window.location.hash) === id) closeBoardPost(); })
+      .catch((e) => { show(`지우지 못했어요 · ${koError(e)}`); throw e; }),
+    addComment: (postId, body, id) => board.addComment({ id, postId, body }, myName)
+      .catch((e) => { show(`의견을 남기지 못했어요 · ${koError(e)}`); throw e; }),
+    editComment: (id, body) => board.editComment(id, body).then(() => show('의견을 고쳤어요'))
+      .catch((e) => { show(`고치지 못했어요 · ${koError(e)}`); throw e; }),
+    removeComment: (id) => board.removeComment(id).then(() => show('의견을 지웠어요'))
+      .catch((e) => { show(`지우지 못했어요 · ${koError(e)}`); throw e; }),
+  };
+  const editingPost = sheet?.kind === 'boardPost' && sheet.id ? board.posts.find((p) => p.id === sheet.id) : null;
 
   // ---- 변경 기록에서 되살리기 / 되돌리기 ----
   const restoreFromLog = async (e, kind) => {
@@ -779,6 +815,10 @@ export default function App() {
         <ScreenBoundary key={page}>
         {page === 'shopping' ? (
           <ShoppingPage items={shopItems} members={members} defaultMemberId={meId} actions={shop} />
+        ) : page === 'board' ? (
+          <BoardPage board={board} uid={uid} online={online} postId={boardPost} nameOf={commentAuthor} actions={boardActions}
+            onOpen={(id) => changePage('board', id)} onBack={closeBoardPost}
+            onWrite={() => setSheet({ kind: 'boardPost' })} onEdit={(id) => setSheet({ kind: 'boardPost', id })} />
         ) : page === 'report' ? (
           <>
             <WhoFilter members={members} who={whoValid} onChange={setWho} />
@@ -852,10 +892,20 @@ export default function App() {
         </ScreenBoundary>
       </div>
 
-      <button type="button" className={`fab ${page === 'shopping' ? 'fab-shop' : ''}`}
-        onClick={() => setSheet({ kind: page === 'shopping' ? 'item' : 'add' })} aria-label={page === 'shopping' ? '물품 추가' : '내역 추가'}>
-        <PlusIcon />
-      </button>
+      {/* 게시판은 목록 위 "새 주제" 버튼을 씀 (의견 쓰는 칸을 가리지 않게) */}
+      {page !== 'board' && (
+        <button type="button" className={`fab ${page === 'shopping' ? 'fab-shop' : ''}`}
+          onClick={() => setSheet({ kind: page === 'shopping' ? 'item' : 'add' })} aria-label={page === 'shopping' ? '물품 추가' : '내역 추가'}>
+          <PlusIcon />
+        </button>
+      )}
+
+      {sheet?.kind === 'boardPost' && (!sheet.id || editingPost) && (
+        <Sheet title={sheet.id ? '주제 수정' : '새 주제'} onClose={closeSheet} guard>
+          <BoardPostForm key={sheet.id || 'new'} initial={editingPost} online={online}
+            onSubmit={(d) => (sheet.id ? boardActions.editPost(sheet.id, d) : boardActions.addPost(d))} />
+        </Sheet>
+      )}
 
       {sheet?.kind === 'item' && (
         <Sheet title={sheet.id ? '물품 수정' : '물품 추가'} onClose={closeSheet} guard>

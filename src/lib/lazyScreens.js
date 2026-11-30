@@ -24,6 +24,8 @@ const loaders = {
   BudgetForm: () => import('../components/BudgetForm'),
   GoalManager: () => import('../components/GoalManager'),
   PayDevices: () => import('../components/PayDevices'),
+  BoardPage: () => import('../components/BoardPage'),
+  BoardPostForm: () => import('../components/BoardPostForm'),
   AuthScreen: () => import('../components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
   NewPasswordScreen: () => import('../components/AuthScreen').then((m) => ({ default: m.NewPasswordScreen })),
 };

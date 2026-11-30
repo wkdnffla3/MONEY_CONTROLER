@@ -58,6 +58,15 @@ assert.equal(buildNotification({ table: 'shopping_items', record: { id: 'i3', na
 n = buildNotification({ table: 'transactions', record: tx({ memo: `가${'나'.repeat(80)}\n줄` }), members });
 assert.ok(n.body.length < 70 && n.body.endsWith('…'));
 
+// 5-1. 게시판 (021)
+n = buildNotification({ table: 'board_posts', record: { id: 'p1', author_name: '준호', title: '여행지', body: '내용' }, members });
+assert.deepEqual(n, { kind: 'board', title: '준호님이 게시판에 주제를 올렸어요', body: '여행지', tag: 'bpost-p1', url: '/#board/p1' });
+n = buildNotification({ table: 'board_comments', record: { id: 'c1', post_id: 'p1', author_name: '준호', body: '바다!' }, members });
+assert.deepEqual(n, { kind: 'board', title: '준호님이 게시판에 의견을 남겼어요', body: '바다!', tag: 'bcomment-c1', url: '/#board/p1' });
+assert.equal(buildNotification({ table: 'board_comments', record: { id: 'c1', author_name: '준호', body: '글 없음' } }), null);
+assert.equal(buildNotification({ table: 'board_posts', type: 'UPDATE', record: { id: 'p1', title: '고침' } }), null);
+assert.equal(shouldSend('board', { board: false }), false);
+
 // 6. 설정 정리
 const p = normalizePrefs({ tx: false, quiet: true, quietStart: '25:00', quietEnd: '06:30', tz: 'Mars/Base', inapp: 'yes' });
 assert.equal(p.tx, false); assert.equal(p.quiet, true);

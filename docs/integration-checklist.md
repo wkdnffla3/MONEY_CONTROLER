@@ -22,6 +22,7 @@
 - [ ] Edge Functions: `push-notify`가 최신으로 배포됨 (`supabase functions deploy push-notify --no-verify-jwt`)
 - [ ] 함수 비밀 값: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `WEBHOOK_SECRET`
 - [ ] Database Webhooks 3개(INSERT): `transactions`, `shopping_items`, `tx_comments` → `push-notify`, 헤더 `x-webhook-secret`
+- [ ] (게시판을 쓰면) `021_board.sql` 실행, 푸시까지 받으려면 Database Webhooks에 `board_posts`, `board_comments`(INSERT) 추가
 - [ ] (리포트를 쓰면) `009_report_schedule.sql` 실행, Database → Cron Jobs에 `ledger-weekly-report`·`ledger-monthly-report`가 있음
 - [ ] Vercel 환경 변수: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`
 - [ ] GitHub Actions → keepalive를 "Run workflow"로 한 번 실행해서 초록색 ✓
@@ -74,6 +75,19 @@
 - [ ] B가 A의 내역에 댓글 → A 화면에 실시간으로 나타남, 이름이 B가 고른 "사람" 이름으로 보임
 - [ ] 자기 댓글만 삭제 버튼이 보이고, 지우면 상대 화면에서도 사라짐
 - [ ] 오프라인에서는 댓글 입력칸이 꺼져 있음
+
+## 6-1. 게시판 (021 실행 후)
+
+- [ ] 021 실행 전: 게시판 탭에 "DB 업데이트(021)가 필요해요" 안내만 보이고 다른 탭은 정상
+- [ ] A가 새 주제 → B 화면에 **새로고침 없이** 나타나고 "○○님이 게시판에 주제를 올렸어요" 배너, 누르면 그 주제가 열림
+- [ ] B가 의견 → A 화면에 실시간으로 나타남, 이름이 B가 고른 "사람" 이름, 목록의 의견 수가 늘어남
+- [ ] A의 주제에는 A에게만, B의 의견에는 B에게만 수정·삭제가 보임. 고치면 상대 화면에도 "(고침)"
+- [ ] 긴 내용(2,000자 가까이)의 주제에서 제목만 고침 → 상대 화면의 내용이 그대로 남음
+- [ ] A가 주제 삭제 → 달린 의견까지 B 화면에서 사라짐
+- [ ] 다른 가계부 계정에는 글이 안 보임, B가 나가면 B에게도 안 보임
+- [ ] 비행기 모드: 이미 본 글은 보이고 쓰기·수정·삭제는 꺼져 있음
+- [ ] 주제에서 휴대폰 뒤로 가기 → 목록, 새 주제를 쓰다가 뒤로 가기 → "닫을까요?" 확인
+- [ ] (push-notify 재배포 + 웹훅 `board_posts`·`board_comments` INSERT 추가 후) 앱을 닫아 둔 휴대폰에 푸시, 누르면 그 주제. 쓴 사람의 기기에는 안 옴. 알림 설정에서 "게시판"을 끄면 안 옴
 
 ## 7. 푸시 알림 (휴대폰, 앱을 닫거나 다른 앱을 보는 상태)
 

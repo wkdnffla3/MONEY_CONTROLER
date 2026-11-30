@@ -1,4 +1,4 @@
-const ICONS = { shop: '🛒', purchase: '🧾', comment: '💬', budget: '🎯', cardDue: '💳' };
+const ICONS = { shop: '🛒', purchase: '🧾', comment: '💬', board: '📋', budget: '🎯', cardDue: '💳' };
 
 /** 앱 안 알림 배너 (화면 위). 누르면 해당 페이지로 이동 */
 export default function NotifyBanner({ banners, onOpen, onDismiss }) {
