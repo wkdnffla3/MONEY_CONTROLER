@@ -1,4 +1,4 @@
-// 화면 구성: 탭 5개, 첫 화면엔 요약만, 내역 탭(목록·달력), 주소 #list, PC·좁은 폰
+// 화면 구성: 탭 6개, 첫 화면엔 요약만, 내역 탭(목록·달력), 주소 #list, PC·좁은 폰
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, open, tab, seedScript, tx, norm } from './helpers.mjs';
@@ -7,10 +7,10 @@ const env = setup();
 const many = seedScript({ transactions: Array.from({ length: 30 }, (_, i) => tx('s' + i, { amount: 1000 + i, memo: '메모' + i, created_at: i })) });
 
 describe('화면 구성', () => {
-  test('첫 화면: 탭 5개, 내역 목록은 없음', async () => {
+  test('첫 화면: 탭 6개, 내역 목록은 없음', async () => {
     const { ctx, page, errs } = await open(env, { seed: many });
     const tabs = (await page.locator('.nav-tabs button').allInnerTexts()).map(norm);
-    assert.deepEqual(tabs, ['가계부', '내역', '장보기', '리포트', '게시판']);
+    assert.deepEqual(tabs, ['가계부', '내역', '장보기', '할 일', '리포트', '게시판']);
     assert.equal(await page.locator('.tx').count(), 0);
     assert.deepEqual(errs, []);
     await ctx.close();
@@ -45,7 +45,7 @@ describe('화면 구성', () => {
     const { ctx, page } = await open(env, { seed: many, width: 1280, path: '#list' });
     assert.equal(await page.locator('.side-form').count(), 1);
     const ys = new Set();
-    for (let i = 0; i < 5; i++) ys.add(Math.round((await page.locator('.nav-tabs button').nth(i).boundingBox()).y));
+    for (let i = 0; i < 6; i++) ys.add(Math.round((await page.locator('.nav-tabs button').nth(i).boundingBox()).y));
     assert.equal(ys.size, 1);
     await ctx.close();
   });
@@ -53,7 +53,7 @@ describe('화면 구성', () => {
   test('좁은 폰(360px): 탭 한 줄, 화면이 옆으로 넘치지 않음', async () => {
     const { ctx, page } = await open(env, { seed: many, width: 360 });
     const ys = new Set();
-    for (let i = 0; i < 5; i++) ys.add(Math.round((await page.locator('.nav-tabs button').nth(i).boundingBox()).y));
+    for (let i = 0; i < 6; i++) ys.add(Math.round((await page.locator('.nav-tabs button').nth(i).boundingBox()).y));
     assert.equal(ys.size, 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360);
     await tab(page, '내역');
@@ -63,7 +63,7 @@ describe('화면 구성', () => {
 
   test('모든 탭이 오류 없이 열림 (나눠 불러오는 화면)', async () => {
     const { ctx, page, errs } = await open(env, { seed: many });
-    for (const t of ['내역', '장보기', '리포트', '게시판', '가계부']) {
+    for (const t of ['내역', '장보기', '할 일', '리포트', '게시판', '가계부']) {
       await tab(page, t);
       assert.equal(await page.locator('.screen-error, .boundary-error').count(), 0, t);
     }

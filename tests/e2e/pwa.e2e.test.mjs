@@ -29,7 +29,7 @@ describe('오프라인 앱', () => {
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector('.nav-tabs');
-    for (const t of ['내역', '장보기', '리포트', '가계부']) {
+    for (const t of ['내역', '장보기', '할 일', '리포트', '가계부']) {
       await tab(page, t);
       assert.equal(await page.locator('.screen-error').count(), 0, `오프라인에서 ${t} 탭 오류`);
     }
@@ -74,7 +74,7 @@ describe('오프라인 앱', () => {
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector('.nav-tabs');
-    for (const t of ['내역', '장보기', '리포트']) {
+    for (const t of ['내역', '장보기', '할 일', '리포트']) {
       await tab(page, t);
       assert.equal(await page.locator('.screen-error').count(), 0, t);
     }

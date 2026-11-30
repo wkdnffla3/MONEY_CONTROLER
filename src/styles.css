@@ -878,3 +878,22 @@ body:has(.cart-bar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 .board-comment-form textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--surface)}
 .board-comment-actions{display:flex;justify-content:flex-end;gap:8px}
 .notify-banner.nb-board{border-left:4px solid var(--c3)}
+
+/* ---- 할 일 (023) ---- */
+.todo{grid-template-columns:minmax(0,1fr)}
+.todo .quick-add{grid-template-columns:minmax(0,1fr) auto auto}
+.todo .quick-add > input{grid-column:auto}
+.todo .card h2{flex-wrap:wrap}
+.todo-row{grid-template-columns:30px minmax(0,1fr) 32px}
+.todo-row .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.todo-row.in-cart .nm{text-decoration:line-through}
+.todo-row .sub{gap:6px;min-width:0}
+.todo-row .sub > *{flex:none}
+.todo-row .sub .todo-memo{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.todo-when.late{color:var(--expense);font-weight:600}
+.todo-when.today{color:var(--accent);font-weight:600}
+.todo-fold{font-size:14px;color:var(--muted);margin-left:-6px}
+.todo-due{margin-top:8px}
+/* 탭 6개: 아주 좁은 화면에서는 옆으로 밀어 보기 (화면 전체는 넘치지 않게) */
+@media (max-width:480px){ .nav-tabs{overflow-x:auto;scrollbar-width:none} .nav-tabs button{padding-inline:2px} }
+@media (max-width:380px){ .nav-tabs{padding:3px;gap:1px} .nav-tabs button{font-size:13px;padding-inline:0;gap:2px} .nav-tabs .badge{font-size:10.5px;padding:0 4px;line-height:16px} }

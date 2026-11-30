@@ -2,7 +2,7 @@
 // 가짜 Supabase (DB는 localStorage '__fakedb'에 → 탭·새로고침 사이 공유)
 // window.__net: 'up' | 'lost'(저장 후 응답 유실,1회) | 'hang'(응답 없음) | 'rls'(권한 오류,1회) | 'anon'(로그인 없이 요청)
 const KEY='__fakedb';
-const load=()=>{ const d=JSON.parse(sessionStorage.getItem(KEY)||'{"transactions":[],"settings":[],"writes":0}'); d.shopping_items=d.shopping_items||[]; d.push_subscriptions=d.push_subscriptions||[]; d.ledger_members=d.ledger_members||[]; d.ledger_invites=d.ledger_invites||[]; d.activity_log=d.activity_log||[]; d.tx_comments=d.tx_comments||[]; d.board_posts=d.board_posts||[]; d.board_comments=d.board_comments||[]; d.logSeq=d.logSeq||0; return d; };
+const load=()=>{ const d=JSON.parse(sessionStorage.getItem(KEY)||'{"transactions":[],"settings":[],"writes":0}'); d.shopping_items=d.shopping_items||[]; d.push_subscriptions=d.push_subscriptions||[]; d.ledger_members=d.ledger_members||[]; d.ledger_invites=d.ledger_invites||[]; d.activity_log=d.activity_log||[]; d.tx_comments=d.tx_comments||[]; d.board_posts=d.board_posts||[]; d.board_comments=d.board_comments||[]; d.todos=d.todos||[]; d.logSeq=d.logSeq||0; return d; };
 const save=db=>sessionStorage.setItem(KEY,JSON.stringify(db));
 const netErr={message:'TypeError: Failed to fetch',code:''};
 const rlsErr={message:'new row violates row-level security policy for table "transactions"',code:'42501'};
@@ -18,10 +18,12 @@ async function exec(fn, isWrite){
   return out; }
 // sessionStorage '__legacy'=1 → DB 업데이트(003) 전 상태: member_id / members 칸이 없음
 const LV=()=>Number(sessionStorage.getItem('__legacy')||0); // 0=최신, 1=003 전, 2=004 전, 3=005 전
-const tableMissing=(t)=>(t==='shopping_items' && LV()>0 && LV()<4) || (t==='push_subscriptions' && LV()>0 && LV()<7) || ((t==='activity_log'||t==='tx_comments') && LV()>0) || (BOARD_T.includes(t) && NO21()); // 4 = 006 전(005까지 적용)
+const tableMissing=(t)=>(t==='shopping_items' && LV()>0 && LV()<4) || (t==='push_subscriptions' && LV()>0 && LV()<7) || ((t==='activity_log'||t==='tx_comments') && LV()>0) || (BOARD_T.includes(t) && NO21()) || (t==='todos' && NO23()); // 4 = 006 전(005까지 적용)
 // 021(게시판): sessionStorage '__no021' 이거나 옛 단계면 테이블 없음. 쓴 사람만 고치고 지움, 고칠 수 있는 칸은 제목·내용뿐, 시각은 서버가 정함
 const BOARD_T=['board_posts','board_comments'];
 const NO21=()=>LV()>0||!!sessionStorage.getItem('__no021');
+// 023(할 일): sessionStorage '__no023' 이거나 옛 단계면 테이블 없음
+const NO23=()=>LV()>0||!!sessionStorage.getItem('__no023');
 const AUTHORED=['tx_comments',...BOARD_T];
 const mine=(table,r)=>!AUTHORED.includes(table)||r.author===UID();
 const checkErr={data:null,error:{code:'23514',message:'violates check constraint'}};
@@ -32,14 +34,14 @@ const NEW6={tx:['tags','card_id','inst_months'], st:['cards']};
 // 017(버전): sessionStorage '__no017' 이거나 옛 단계면 version·ver 칸 없음
 const NO17=()=>LV()>0||!!sessionStorage.getItem('__no017');
 const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
-const VER_T=['transactions','shopping_items'];
+const VER_T=['transactions','shopping_items','todos'];
 // 019(저축 목표): sessionStorage '__no019' 이거나 옛 단계면 goals 칸 없음, save_setting 도 goals 를 모름
 const NO19=()=>LV()>0||!!sessionStorage.getItem('__no019');
 const SET_COLS0=['budget','members','recurring','categories','cat_budgets','cards','favorites','dismissed_subs','goals'];
 const SET_COLS=SET_COLS0;
 const content=(r)=>{ const o={...r}; delete o.version; delete o.device_id; return JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]])); };
 // 내용이 바뀌면 version +1 (017 흉내). 설정은 바뀐 칸만 ver +1
-const bump=(table,before,after)=>{ if(NO17()) return after;
+const bump=(table,before,after)=>{ if(NO17() && table!=='todos') return after;
   if(VER_T.includes(table)){ const v=before.version??1; return {...after, version: content(before)===content({...after}) ? v : v+1}; }
   if(table==='settings'){ const ver={...(before.ver||{})}; for(const c of SET_COLS) if(JSON.stringify(before[c])!==JSON.stringify(after[c])) ver[c]=(ver[c]||0)+1; return {...after, ver}; }
   return after; };
@@ -53,7 +55,7 @@ const MISSING0=()=>{ const lv=LV(); const D=lv>0&&lv<6?['device_id']:[]; const F
 const UID=()=>sessionStorage.getItem('__uid')||'u1';
 const EMAILS={u1:'me@example.com',u2:'bob@example.com',u3:'carol@example.com'};
 const ledgerOf=(db,u)=>{ const m=db.ledger_members.find(x=>x.user_id===u); return m?m.ledger_id:u; };
-const OWNED=['transactions','settings','shopping_items','tx_comments','activity_log','board_posts','board_comments'];
+const OWNED=['transactions','settings','shopping_items','tx_comments','activity_log','board_posts','board_comments','todos'];
 const LOGGED=['transactions','shopping_items'];
 const strip=(r)=>{ if(!r) return null; const o={...r}; delete o.device_id; delete o.user_id; delete o.version; return o; };
 const logIt=(db,table,action,before,after,id)=>{ if(LV()!==0||!LOGGED.includes(table)) return; if(action==='update'&&JSON.stringify(strip(before))===JSON.stringify(strip(after))) return;
@@ -78,7 +80,7 @@ function q(table){ const st={f:[],cols:'*'}; const b={
     const key=table==='settings'?'user_id':table==='push_subscriptions'?'endpoint':'id'; const i=db[table].findIndex(r=>r[key]===row[key]);
     if(i>=0){ const before=db[table][i]; db[table][i]=bump(table,before,{...db[table][i],...row}); logIt(db,table,'update',before,db[table][i],row.id); return {error:null}; }
     const _ins=(table==='settings'?{budget:0,members:[],recurring:[],categories:null,cat_budgets:{},cards:[],...row}:table==='transactions'?{member_id:null,tags:[],card_id:null,inst_months:1,...row}:row); db[table].push(_ins); logIt(db,table,'insert',null,_ins,row.id); return {error:null}; }, true); },
-  insert(row){ if(tableMissing(table)) return exec(()=>noTable(table), true);
+  insert(row){ if(tableMissing(table)) { const p=exec(()=>noTable(table), true); return {select:()=>p, then:(a,b)=>p.then(a,b)}; }
     let pr=null; const run=()=>(pr=pr||exec(db=>{ if(table==='tx_comments'){ row={author:UID(),created_at:new Date().toISOString(),...row}; if(row.author!==UID()||row.user_id!==ledgerOf(db,UID())) return rlsDenied(table); if(!String(row.body||'').trim()) return {error:{code:'23514',message:'check constraint'}}; }
       // 022(쓴 기기): sessionStorage '__no022' 이면 device_id 칸 없음
       if(BOARD_T.includes(table) && 'device_id' in row && sessionStorage.getItem('__no022')) return {data:null,error:{code:'PGRST204',message:`Could not find the 'device_id' column of '${table}' in the schema cache`}};
@@ -87,7 +89,7 @@ function q(table){ const st={f:[],cols:'*'}; const b={
       if(sessionStorage.getItem('__memo100') && (table==='transactions'||table==='shopping_items') && String(row.memo||'').length>100) return {data:null,error:{code:'23514',message:`new row for relation "${table}" violates check constraint "${table}_memo_check"`}};
       if(db[table].some(r=>r.id===row.id)) return {data:null,error:{code:'23505',message:'duplicate key value violates unique constraint'}};
       if(OWNED.includes(table) && table!=='tx_comments' && row.user_id && row.user_id!==ledgerOf(db,UID())) return rlsDenied(table);
-      db.writes++; const ins=table==='transactions'?{member_id:null,tags:[],card_id:null,inst_months:1,...row}:{...row}; if(VER_T.includes(table)&&!NO17()) ins.version=1;
+      db.writes++; const ins=table==='transactions'?{member_id:null,tags:[],card_id:null,inst_months:1,...row}:{...row}; if(VER_T.includes(table)&&(!NO17()||table==='todos')) ins.version=1;
       db[table].push(ins); if(VER_T.includes(table)) { db.insertCalls=(db.insertCalls||0)+1; logIt(db,table,'insert',null,ins,row.id); } return {data:BOARD_T.includes(table)?[{...ins}]:VER_T.includes(table)?[{version:1}]:null,error:null}; }, true)); return {select(){ return run(); }, then(a,b){ return run().then(a,b); }}; },
   order(k,o){ st.order=[k,o&&o.ascending===false?-1:1]; return b; }, limit(n){ st.limit=n; return b; }, lt(k,v){ st.lt=[k,v]; return b; }, range(a,z){ st.range=[a,z]; return b; },
   delete(){ st.del=true; return b; },
@@ -101,7 +103,7 @@ function q(table){ const st={f:[],cols:'*'}; const b={
       db[table]=db[table].map(r=>{ if(!(visible(db,table,r)&&st.f.every(([k,v])=>colVal(r,k)===v))) return r; const n=bump(table,r,{...r,...st.upd}); hit.push(n); if(st.cols!=='*') logIt(db,table,'update',r,n,r.id); return n; });
       return {data:st.cols!=='*'?hit.map(r=>({version:r.version??1})):null,error:null}; }, true).then(res,rej);
     const p = st.del ? exec(db=>{ db.writes++; const keep=[], gone=[]; for(const r of db[table]) ((visible(db,table,r)&&st.f.every(([k,v])=>colVal(r,k)===v)&&mine(table,r))?gone:keep).push(r); db[table]=keep; if(table==='board_posts') db.board_comments=db.board_comments.filter(c=>!gone.some(p=>p.id===c.post_id)); gone.forEach(r=>logIt(db,table,'delete',r,null,r.id)); return {data:st.cols!=='*'?gone.map(r=>({id:r.id})):null,error:null}; }, true)
-                     : exec(db=>({data:db[table].filter(r=>visible(db,table,r)&&st.f.every(([k,v])=>r[k]===v)&&(!st.lt||r[st.lt[0]]<st.lt[1])).sort((a,c)=>st.order?(a[st.order[0]]>c[st.order[0]]?1:-1)*st.order[1]:0).slice(st.range?st.range[0]:0).slice(0,Math.min(st.limit||1e9,st.range?st.range[1]-st.range[0]+1:1e9,Number(sessionStorage.getItem('__maxRows'))||1000)).map(r=>{ const o={...r}; if(VER_T.includes(table)&&!NO17()) o.version=r.version??1; for(const c of (MISSING()[table]||[])) delete o[c]; return o; }),error:null})); return p.then(res,rej); } }; return b; }
+                     : exec(db=>({data:db[table].filter(r=>visible(db,table,r)&&st.f.every(([k,v])=>r[k]===v)&&(!st.lt||r[st.lt[0]]<st.lt[1])).sort((a,c)=>st.order?(a[st.order[0]]>c[st.order[0]]?1:-1)*st.order[1]:0).slice(st.range?st.range[0]:0).slice(0,Math.min(st.limit||1e9,st.range?st.range[1]-st.range[0]+1:1e9,Number(sessionStorage.getItem('__maxRows'))||1000)).map(r=>{ const o={...r}; if(VER_T.includes(table)&&(!NO17()||table==='todos')) o.version=r.version??1; for(const c of (MISSING()[table]||[])) delete o[c]; return o; }),error:null})); return p.then(res,rej); } }; return b; }
 let session=sessionStorage.getItem('__signedOut')?null:{user:{id:UID(),email:EMAILS[UID()],identities:[{}]}}; const subs=new Set();
 const fnErr=(m)=>({data:null,error:{code:'P0001',message:m}});
 const noFn=(fn)=>({data:null,error:{code:'PGRST202',message:`Could not find the function public.${fn} in the schema cache`}});
@@ -121,7 +123,7 @@ const RPC={
     const me=UID();
     if(db.ledger_members.some(m=>m.ledger_id===me&&m.user_id!==me)) return {data:null,error:{code:'P0001',message:'ledger_has_members'}};
     db.writes++; db.deletedAccounts=[...(db.deletedAccounts||[]),me];
-    for(const t of ['transactions','shopping_items','activity_log','push_subscriptions']) db[t]=db[t].filter(r=>r.user_id!==me&&r.account_id!==me);
+    for(const t of ['transactions','shopping_items','activity_log','push_subscriptions','todos']) db[t]=db[t].filter(r=>r.user_id!==me&&r.account_id!==me);
     for(const t of AUTHORED) db[t]=db[t].filter(r=>r.user_id!==me&&r.author!==me);
     db.settings=db.settings.filter(r=>r.user_id!==me); db.ledger_members=db.ledger_members.filter(m=>m.user_id!==me);
     return {data:null,error:null}; },

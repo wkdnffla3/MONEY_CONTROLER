@@ -26,6 +26,8 @@ const loaders = {
   PayDevices: () => import('../components/PayDevices'),
   BoardPage: () => import('../components/BoardPage'),
   BoardPostForm: () => import('../components/BoardPostForm'),
+  TodoPage: () => import('../components/TodoPage'),
+  TodoForm: () => import('../components/TodoForm'),
   AuthScreen: () => import('../components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
   NewPasswordScreen: () => import('../components/AuthScreen').then((m) => ({ default: m.NewPasswordScreen })),
 };
