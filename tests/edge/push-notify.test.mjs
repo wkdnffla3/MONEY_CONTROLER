@@ -135,6 +135,16 @@ for (const [author, sentName, want] of [['acct-writer', '민지', '준호'], ['a
   assert.equal(sent[0].msg.title, `${want}님이 댓글을 남겼어요`, author);
 }
 console.log('ok 8-1. 댓글 이름 바꿔치기 막음 (계정에 연결된 사람 이름 사용)');
+// 게시판(021): 댓글과 같은 규칙 (쓴 사람 계정의 기기 제외, 이름은 계정 기준, 끄면 안 감)
+for (const [table, extra, title] of [['board_posts', { title: '여행지', body: '' }, '준호님이 게시판에 주제를 올렸어요'], ['board_comments', { post_id: 'p1', body: '바다' }, '준호님이 게시판에 의견을 남겼어요']]) {
+  sent.length = 0;
+  await call({ type: 'INSERT', table, record: { id: 'p1', user_id: L, author: 'acct-writer', author_name: '민지', ...extra } });
+  assert.ok(sent.length >= 1);
+  assert.ok(sent.every((x) => !/send\/s[12]$/.test(x.endpoint)));
+  assert.equal(sent[0].msg.title, title);
+  assert.equal(sent[0].msg.url, '/#board/p1');
+}
+console.log('ok 8-2. 게시판 새 주제·의견 푸시');
 // 실제 푸시 서비스가 아닌 주소: 보내지 않고 지움 (012 이전에 저장됐거나 조작된 값)
 sent.length = 0;
 for (const [id, endpoint] of [['evil1', 'https://attacker.example/collect'], ['evil2', 'https://fcm.googleapis.com.evil.io/x'], ['evil3', 'http://fcm.googleapis.com/fcm/send/x'], ['evil4', 'https://169.254.169.254/latest']]) {

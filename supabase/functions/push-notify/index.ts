@@ -21,7 +21,9 @@ const VAPID_PUBLIC_KEY = env('VAPID_PUBLIC_KEY');
 const VAPID_PRIVATE_KEY = env('VAPID_PRIVATE_KEY');
 const VAPID_SUBJECT = env('VAPID_SUBJECT') || 'mailto:admin@example.com';
 const WEBHOOK_SECRET = env('WEBHOOK_SECRET');
-const TABLES = new Set(['transactions', 'shopping_items', 'tx_comments']);
+// 사람이 쓴 글(댓글·게시판): 쓴 사람 이름은 계정 기준, 쓴 사람 계정의 모든 기기 제외
+const AUTHORED = new Set(['tx_comments', 'board_posts', 'board_comments']);
+const TABLES = new Set(['transactions', 'shopping_items', ...AUTHORED]);
 
 if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
@@ -61,10 +63,10 @@ Deno.serve(async (req) => {
   const { data: st } = await admin.from('settings').select('members').eq('user_id', userId).maybeSingle();
   const members = Array.isArray(st?.members) ? st.members : [];
 
-  // 댓글 쓴 사람 이름: 보낸 값(author_name)은 바꿔 보낼 수 있으므로, 공유 참여자는 계정에 연결된 "사람" 이름으로
+  // 댓글·게시판 글 쓴 사람 이름: 보낸 값(author_name)은 바꿔 보낼 수 있으므로, 공유 참여자는 계정에 연결된 "사람" 이름으로
   // (가계부 주인이 쓴 댓글만 보낸 이름 그대로 — 주인이 정한 자기 이름)
   let rec = record;
-  if (table === 'tx_comments' && typeof record.author === 'string' && record.author !== userId) {
+  if (AUTHORED.has(table) && typeof record.author === 'string' && record.author !== userId) {
     const { data: m } = await admin.from('ledger_members').select('person_id')
       .eq('user_id', record.author).eq('ledger_id', userId).maybeSingle();
     const person = m?.person_id ? members.find((x: { id?: string; name?: string }) => x?.id === m.person_id)?.name : null;
@@ -77,8 +79,8 @@ Deno.serve(async (req) => {
   const checkBudget = table === 'transactions' && !restored;
   if (!note && !checkBudget) return json(200, { skipped: 'no notification for this entry' });
 
-  // 댓글은 쓴 사람 계정의 모든 기기 제외(account_id, 008 이후), 나머지는 입력한 기기만 제외
-  const isComment = table === 'tx_comments';
+  // 댓글·게시판은 쓴 사람 계정의 모든 기기 제외(account_id, 008 이후), 나머지는 입력한 기기만 제외
+  const isComment = AUTHORED.has(table);
   const { data: subs, error } = await admin
     .from('push_subscriptions')
     .select(isComment ? 'id, account_id, device_id, endpoint, p256dh, auth, prefs' : 'id, device_id, endpoint, p256dh, auth, prefs')
