@@ -69,7 +69,7 @@ public class SetupActivity extends Activity {
         if (!listening) button("알림 접근 설정 열기", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
         if (Build.VERSION.SDK_INT >= 33) {
-            section("2. 알림 표시 허용", canNotify ? "✅ 허용됨" : "필요해요: \"기록할까요?\" 알림을 보여 주려면 허용해 주세요");
+            section("2. 알림 표시 허용", canNotify ? "✅ 허용됨" : "필요해요: \"기록할까요?\" 알림과 푸시 알림을 보여 주려면 허용해 주세요");
             if (!canNotify) button("알림 허용하기", v -> requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 1));
         }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- "가계부에 기록할까요?" 알림을 띄우기 위해 (안드로이드 13 이상은 사용자가 허용) -->
+    <!-- "가계부에 기록할까요?" 알림과 웹 푸시를 띄우기 위해 (안드로이드 13 이상은 사용자가 허용) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 카드 알림 자동 저장: 결제 알림 글을 가계부 서버 함수로 보냄, 인터넷이 다시 연결되면 보관한 글을 보냄 -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -69,6 +69,26 @@
             android:name=".SetupActivity"
             android:exported="false"
             android:label="@string/setup_title" />
+
+        <!-- 알림 위임: 크롬이 받은 웹 푸시를 크롬 대신 이 앱 이름으로 띄움.
+             크롬이 불러야 해서 exported=true, 라이브러리가 웹앱을 연 브라우저(서명까지 확인)만 받아 줌 -->
+        <service
+            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:enabled="true"
+            android:exported="true">
+            <meta-data
+                android:name="android.support.customtabs.trusted.SMALL_ICON"
+                android:resource="@drawable/ic_stat_pay" />
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!-- 웹앱에서 "푸시 켜기"를 누르면 이 앱의 알림 권한을 물어보는 화면 (안드로이드 13 이상) -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false" />
 
         <!-- 자동 저장: 인터넷이 없을 때 보관한 결제 알림 글을 연결되면 보냄 -->
         <service
