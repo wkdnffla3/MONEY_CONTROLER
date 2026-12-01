@@ -1,7 +1,7 @@
 // "🔁 매달 반복": 새 내역에서 켜기, 이미 있는 내역에서 켜기·끄기. 다음 달 자동 기록, 빠진 달 채움, 할부·가득 참은 꺼짐
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, open, seedScript, settings, db, pending, norm } from './helpers.mjs';
+import { setup, open, seedScript, settings, db, pending, norm, today } from './helpers.mjs';
 
 const env = setup();
 const KST = { timezoneId: 'Asia/Seoul' };
@@ -91,8 +91,8 @@ describe('새 내역 → 매달 반복', () => {
 
   test('수정 화면은 꺼진 상태로 시작, 할부·반복 100개 가득이면 꺼짐', async () => {
     const card = { id: 'c1', name: '신한', closeDay: 15, payDay: 25, color: 0 };
-    const full = Array.from({ length: 100 }, (_, i) => ({ id: 'r' + i, type: 'expense', amount: 1000, category: '식비', memo: '', memberId: null, day: 1, start: '2026-01', end: null, last: '2026-11', active: true }));
-    let { ctx, page } = await open(env, { path: '#list', seed: seedScript({ settingsRow: settings({ cards: [card] }), transactions: [{ id: 't1', user_id: 'u1', type: 'expense', amount: 1000, category: '식비', memo: '기존', date: '2026-11-01', member_id: null, tags: [], card_id: null, inst_months: 1, created_at: 1 }] }) });
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: 'r' + i, type: 'expense', amount: 1000, category: '식비', memo: '', memberId: null, day: 1, start: '2026-01', end: null, last: today().slice(0, 7), active: true }));
+    let { ctx, page } = await open(env, { path: '#list', seed: seedScript({ settingsRow: settings({ cards: [card] }), transactions: [{ id: 't1', user_id: 'u1', type: 'expense', amount: 1000, category: '식비', memo: '기존', date: today(), member_id: null, tags: [], card_id: null, inst_months: 1, created_at: 1 }] }) });
     await page.click('.tx:has-text("기존")');
     await page.waitForSelector('.sheet');
     assert.equal(await page.locator('.sheet .repeat-toggle').getAttribute('aria-pressed'), 'false'); // 수정 화면: 반복 아닌 내역은 꺼진 상태로 보임
@@ -111,7 +111,7 @@ describe('새 내역 → 매달 반복', () => {
   });
 
   test('51번째부터: 015 실행 후엔 바로 저장, 015 전엔 기기에 보관 + 015 안내 → 실행하면 자동으로 올라감', async () => {
-    const fifty = Array.from({ length: 50 }, (_, i) => ({ id: 'r' + i, type: 'expense', amount: 1000, category: '식비', memo: '', memberId: null, day: 1, start: '2026-01', end: null, last: '2026-11', active: true }));
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ id: 'r' + i, type: 'expense', amount: 1000, category: '식비', memo: '', memberId: null, day: 1, start: '2026-01', end: null, last: today().slice(0, 7), active: true }));
     const seed = seedScript({ settingsRow: settings({ recurring: fifty }) });
     // 015 전
     let { ctx, page, errs } = await open(env, { path: '#list', seed, init: ["if(!sessionStorage.getItem('__set015')){sessionStorage.setItem('__no015','1');sessionStorage.setItem('__set015','1')}"] });

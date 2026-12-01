@@ -1,7 +1,7 @@
 // 알림 문구 만들기 — 앱(앱 안 알림)과 Edge Function(웹 푸시)이 같은 파일을 씀.
 // 브라우저와 Deno 둘 다에서 돌아가도록 외부 라이브러리 없이 작성.
 
-export const NOTIFY_KINDS = ['tx', 'shop', 'purchase', 'comment', 'board', 'weekly', 'monthly', 'budget', 'cardDue', 'todo'];
+export const NOTIFY_KINDS = ['tx', 'shop', 'purchase', 'comment', 'board', 'weekly', 'monthly', 'budget', 'cardDue', 'todo', 'todoAt', 'todoAssign'];
 
 export const DEFAULT_PREFS = Object.freeze({
   inapp: true,        // 앱이 열려 있을 때 화면 위 알림
@@ -15,6 +15,8 @@ export const DEFAULT_PREFS = Object.freeze({
   budget: true,       // 예산 80%·100% 넘음 (이번 달 예산·카테고리별 예산)
   cardDue: true,      // 카드 결제일 2일 전 (오전 9시 웹 푸시 + 앱을 열면 화면 위)
   todo: true,         // 오늘·지난 할 일 (아침 웹 푸시 026 + 앱을 열면 화면 위)
+  todoAt: true,       // 할 일에 정한 시각 (028)
+  todoAssign: true,   // 나에게 새로 맡겨진 할 일 (028)
   todoHour: 8,        // 할 일 푸시 시각 (기기 시간대 0~23시)
   todoMe: null,       // 이 기기를 쓰는 사람 → 할 일 푸시는 내 것과 공동만
   quiet: false,       // 방해 금지 시간 사용
@@ -29,7 +31,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function normalizePrefs(p) {
   const src = p && typeof p === 'object' ? p : {};
   const out = { ...DEFAULT_PREFS };
-  for (const k of ['inapp', 'tx', 'shop', 'purchase', 'comment', 'board', 'weekly', 'monthly', 'budget', 'cardDue', 'todo', 'quiet']) if (typeof src[k] === 'boolean') out[k] = src[k];
+  for (const k of ['inapp', 'tx', 'shop', 'purchase', 'comment', 'board', 'weekly', 'monthly', 'budget', 'cardDue', 'todo', 'todoAt', 'todoAssign', 'quiet']) if (typeof src[k] === 'boolean') out[k] = src[k];
   if (Number.isInteger(src.todoHour) && src.todoHour >= 0 && src.todoHour <= 23) out.todoHour = src.todoHour;
   if (typeof src.todoMe === 'string' && src.todoMe && src.todoMe.length <= 64) out.todoMe = src.todoMe;
   if (HHMM.test(src.quietStart)) out.quietStart = src.quietStart;

@@ -28,6 +28,8 @@ const NO23=()=>LV()>0||!!sessionStorage.getItem('__no023');
 const NO24=()=>NO23()||!!sessionStorage.getItem('__no024');
 // 025(가계부 기록·할 일 복원): '__no025' 이거나 024 전이면 todos.pay 칸·restore_todos 없음
 const NO25=()=>NO24()||!!sessionStorage.getItem('__no025');
+// 027(추가 설정): '__no027' 이거나 025 전이면 todos.opts 칸 없음
+const NO27=()=>NO25()||!!sessionStorage.getItem('__no027');
 const AUTHORED=['tx_comments',...BOARD_T];
 const mine=(table,r)=>!AUTHORED.includes(table)||r.author===UID();
 const checkErr={data:null,error:{code:'23514',message:'violates check constraint'}};
@@ -37,7 +39,7 @@ const NEW6={tx:['tags','card_id','inst_months'], st:['cards']};
 // 5 = 007 전(006까지 적용): device_id 칸, push_subscriptions 테이블 없음 / 6 = 008 전: favorites 칸·공유 함수 없음
 // 017(버전): sessionStorage '__no017' 이거나 옛 단계면 version·ver 칸 없음
 const NO17=()=>LV()>0||!!sessionStorage.getItem('__no017');
-const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO25()) m.todos=NO24()?['rule','pay']:['pay']; if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
+const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO27()) m.todos=NO24()?['rule','pay','opts']:NO25()?['pay','opts']:['opts']; if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
 const VER_T=['transactions','shopping_items','todos'];
 // 019(저축 목표): sessionStorage '__no019' 이거나 옛 단계면 goals 칸 없음, save_setting 도 goals 를 모름
 const NO19=()=>LV()>0||!!sessionStorage.getItem('__no019');

@@ -41,9 +41,13 @@ export default function TodoRepeatFields({ rule, due, onChange, onFreq }) {
           <div className="todo-every">
             <input type="number" inputMode="numeric" min="1" max={MAX_EVERY[rule.freq]} aria-label="반복 간격" value={rule.every || ''}
               onChange={(e) => set({ every: parseInt(e.target.value, 10) || 0 })} />
-            <span>{UNIT[rule.freq]}마다</span>
+            <span>{UNIT[rule.freq]}{rule.after ? ' 뒤' : '마다'}</span>
           </div>
-          {rule.freq === 'week' && (
+          <div className="chips" role="group" aria-label="반복 기준">
+            <button type="button" className="chip" aria-pressed={!rule.after} onClick={() => set({ after: false })}>정해진 날짜</button>
+            <button type="button" className="chip" aria-pressed={!!rule.after} onClick={() => set({ after: true, count: null })}>끝낸 날부터</button>
+          </div>
+          {rule.freq === 'week' && !rule.after && (
             <div className="chips">
               {[1, 2, 3, 4, 5, 6, 0].map((k) => (
                 <button key={k} type="button" className="chip todo-dow" aria-pressed={rule.days.includes(k)} aria-label={`${WEEKDAYS[k]}요일`}
@@ -53,7 +57,7 @@ export default function TodoRepeatFields({ rule, due, onChange, onFreq }) {
               <button type="button" className="chip" aria-pressed={same([0, 6])} onClick={() => set({ days: [0, 6] })}>주말</button>
             </div>
           )}
-          {rule.freq === 'month' && (
+          {rule.freq === 'month' && !rule.after && (
             <div className="chips">
               {monthOpts.map((o) => (
                 <button key={`${o.day}-${o.nth}-${o.dow}`} type="button" className="chip"
@@ -66,7 +70,7 @@ export default function TodoRepeatFields({ rule, due, onChange, onFreq }) {
           <div className="chips">
             <button type="button" className="chip" aria-pressed={!rule.end && rule.count == null} onClick={() => set({ end: null, count: null })}>계속</button>
             <button type="button" className="chip" aria-pressed={!!rule.end && rule.count == null} onClick={() => set({ end: rule.end || due, count: null })}>날짜까지</button>
-            <button type="button" className="chip" aria-pressed={rule.count != null} onClick={() => set({ end: null, count: rule.count ?? 10 })}>횟수까지</button>
+            {!rule.after && <button type="button" className="chip" aria-pressed={rule.count != null} onClick={() => set({ end: null, count: rule.count ?? 10 })}>횟수까지</button>}
           </div>
           {rule.count != null && (
             <div className="todo-every">
@@ -78,7 +82,7 @@ export default function TodoRepeatFields({ rule, due, onChange, onFreq }) {
           {rule.end && rule.count == null && (
             <input type="date" aria-label="반복 끝나는 날" value={rule.end} onChange={(e) => set({ end: e.target.value || due })} />
           )}
-          {first && <p className="hint">{ruleText(rule, due)} · 첫 번째는 {Number(first.slice(5, 7))}월 {Number(first.slice(8))}일</p>}
+          {first && <p className="hint">{ruleText(rule, due)} · {rule.after ? '다음 차례는' : '첫 번째는'} {Number(first.slice(5, 7))}월 {Number(first.slice(8))}일</p>}
         </>
       )}
     </div>

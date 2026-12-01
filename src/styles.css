@@ -943,5 +943,21 @@ body:has(.cart-bar) .toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 .todo-cell .pay{position:absolute;top:3px;right:3px;font-size:10px;line-height:1.2}
 .todo-paymark{white-space:nowrap}
 .todo-pay{display:grid;gap:8px}
+.todo-at{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.todo-at input{width:150px!important}
+.todo-at .select{width:auto}
+.todo-atmark{white-space:nowrap}
+.todo-turn{margin:8px 0}
+.todo-scope{margin-bottom:12px}
+.todo-goals{min-width:0}
+.todo-goals h2:last-child{margin-bottom:0}
+.todo-rate{min-width:0}
+.todo-rate ul{list-style:none;display:grid;gap:8px;margin-top:10px;font-size:13px}
+.todo-rate li{display:grid;grid-template-columns:minmax(0,90px) minmax(0,1fr) auto;gap:8px;align-items:center}
+.todo-rate li > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.todo-rate .dot{display:inline-block}
+.todo-bar{display:block;height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.todo-bar span{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.todo-rate .hint{margin-top:10px}
 .ns-todo{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
-.notify-banner.nb-todo{border-left:4px solid var(--accent)}
+.notify-banner.nb-todo,.notify-banner.nb-todoAt,.notify-banner.nb-todoAssign{border-left:4px solid var(--accent)}

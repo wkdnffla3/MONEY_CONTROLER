@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getRemember, supabase } from '../lib/supabase';
 import {
-  EMPTY_STATE, SETTINGS, applyQueue, clearUserData, coalesce, isMemoLimitError, isValidOp, isValidTodoPay, isValidTodoRule, isRetryable, isSchemaError, newId, queueStorageKey, renameOps, readCache,
+  EMPTY_STATE, SETTINGS, applyQueue, clearUserData, coalesce, isMemoLimitError, isValidOp, isValidTodoOpts, isValidTodoPay, isValidTodoRule, needsOpts, isRetryable, isSchemaError, newId, queueStorageKey, renameOps, readCache,
   readQueue, rebase, removeOp, sameTarget, sanitizeSetting, setVer, verKey, withBase, writeCache, writeQueue,
 } from '../lib/outbox';
 import { planRecurring, ymOf } from '../lib/recurring';
@@ -91,15 +91,17 @@ const fromTodoRow = (r) => ({
   createdAt: Number(r.created_at) || 0,
   ...(r.due && isValidTodoRule(r.rule) ? { rule: r.rule } : {}),
   ...(isValidTodoPay(r.pay) ? { pay: r.pay } : {}),
+  ...(isValidTodoOpts(r.opts) ? { opts: r.opts } : {}),
 });
-// 나중에 생긴 칸: rule(반복, 024), pay(가계부 기록, 025). miss = 없다고 확인된 칸.
+// 나중에 생긴 칸: rule(반복, 024), pay(가계부 기록, 025), opts(추가 설정, 027). miss = 없다고 확인된 칸.
 // 없다고 확인되기 전까진 비운 것(null)도 보냄. 없으면 값이 있을 때만 보냄(업데이트 전이면 보관됨)
-const TODO_EXTRA = ['rule', 'pay'];
+const TODO_EXTRA = ['rule', 'pay', 'opts'];
+const todoNeeds = (t, k) => (k === 'opts' ? needsOpts(t?.opts) : !!t?.[k]);
 const todoCols = (miss) => [TODO_COLS, ...TODO_EXTRA.filter((k) => !miss[k])].join(',');
 const toTodoRow = (id, userId, t, miss) => ({
   id, user_id: userId, title: t.title, memo: t.memo || '', due: t.due ?? null, member_id: t.memberId ?? null,
   done: t.done, done_at: t.doneAt ?? null, created_at: t.createdAt,
-  ...Object.fromEntries(TODO_EXTRA.filter((k) => !miss[k] || t[k]).map((k) => [k, t[k] ?? null])),
+  ...Object.fromEntries(TODO_EXTRA.filter((k) => !miss[k] || todoNeeds(t, k)).map((k) => [k, t[k] ?? null])),
 });
 const CHECK_COLS = 'id,todo_id,date,status,member_id,checked_at';
 const CHECK_DAYS = 400; // 최근 기록만 받음 (연속 달성·지난 달 보기에 충분, 기기 저장 공간 아낌)
@@ -136,7 +138,7 @@ const isVersionConflict = (e) => !!e && (String(e.code) === 'LV409' || /version_
 // 서버 줄과 보내려던 내용이 같은지 (같으면 "내가 이미 올린 것"이 응답만 못 받은 경우 → 성공으로 봄)
 const TX_SAME_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'member_id', 'tags', 'card_id', 'inst_months', 'created_at'];
 const ITEM_SAME_KEYS = ['name', 'qty', 'price', 'category', 'member_id', 'memo', 'checked', 'status', 'paid', 'tx_id', 'bought_at', 'created_at'];
-const TODO_SAME_KEYS = ['title', 'memo', 'due', 'member_id', 'done', 'done_at', 'created_at', 'rule', 'pay'];
+const TODO_SAME_KEYS = ['title', 'memo', 'due', 'member_id', 'done', 'done_at', 'created_at', 'rule', 'pay', 'opts'];
 const norm = (v) => (v === undefined ? null : typeof v === 'number' ? v : (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v));
 const sameRow = (a, b, keys) => keys.every((k) => !(k in b) || sameJson(norm(a[k]), norm(b[k])));
 const sameValue = sameJson; // 키 순서 무시 (서버 jsonb 는 키 순서를 바꿔 돌려줌)
@@ -189,10 +191,12 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
   const [todosTable, setTodosTable] = useState(null);          // 023(할 일 테이블) 있는지: null 모름, true/false
   const [repeatReady, setRepeatReady] = useState(null);        // 024(반복 할 일) 있는지
   const [payReady, setPayReady] = useState(null);              // 025(완료하면 가계부 기록) 있는지
+  const [optsReady, setOptsReady] = useState(null);            // 027(할 일 추가 설정) 있는지
   const todoMiss = useRef({});
   const markRepeat = useCallback((v) => { todoMiss.current.rule = !v; setRepeatReady(v); }, []);
   const markPay = useCallback((v) => { todoMiss.current.pay = !v; setPayReady(v); }, []);
-  const markTodoCol = useCallback((k, v) => (k === 'rule' ? markRepeat(v) : markPay(v)), [markRepeat, markPay]);
+  const markOpts = useCallback((v) => { todoMiss.current.opts = !v; setOptsReady(v); }, []);
+  const markTodoCol = useCallback((k, v) => ({ rule: markRepeat, pay: markPay, opts: markOpts })[k](v), [markRepeat, markPay, markOpts]);
   const [serverLoaded, setServerLoaded] = useState(false);     // 이번 접속에서 서버 데이터를 한 번 이상 받았는지
   const [today, setToday] = useState(() => new Date().toDateString()); // 날짜가 바뀌면 반복 내역 확인
   const [loadedDay, setLoadedDay] = useState(null); // 서버 데이터를 마지막으로 받은 날 (반복 내역은 오늘 받은 데이터로만 판단)
@@ -279,7 +283,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         const miss = {};
         let r = await get(todoCols(miss));
         for (let k = todoColError(r.error); k && !miss[k]; k = todoColError(r.error)) { miss[k] = true; r = await get(todoCols(miss)); }
-        if (seq === loadSeq.current && !r.error) { markPay(!miss.pay); if (miss.rule) markRepeat(false); }
+        if (seq === loadSeq.current && !r.error) { markPay(!miss.pay); markOpts(!miss.opts); if (miss.rule) markRepeat(false); }
         if (seq === loadSeq.current && (!r.error || isSchemaError(r.error))) setTodosTable(!r.error);
         return r;
       };
@@ -555,7 +559,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
           if (missing) {
             const had = !todoMiss.current[missing];
             markTodoCol(missing, false);
-            if (had && !op.data?.[missing]) continue; // 그 칸을 안 쓰는 할 일은 빼고 바로 다시
+            if (had && !todoNeeds(op.data, missing)) continue; // 그 칸을 안 쓰는 할 일은 빼고 바로 다시
             skipped.add(op.opId);
             continue;
           }
@@ -592,6 +596,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         if (isTodoOp(op)) setTodosTable(true); // 켜 둔 사이 023 을 실행한 경우
         if (isCheckOp(op) || op.data?.rule) markRepeat(true); // 024 를 실행한 경우
         if (op.data?.pay) markPay(true); // 025
+        if (isTodoOp(op) && needsOpts(op.data?.opts)) markOpts(true); // 027
         if (version !== undefined && op.base !== undefined) {
           const k = verKey(op);
           ownMoves.current.set(k, [...(ownMoves.current.get(k) || []), [op.base, version]].slice(-10));
@@ -639,7 +644,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
 
     flushPromise.current = withLock();
     return flushPromise.current;
-  }, [userId, getQ, setQ, send, scheduleRetry, load, updateServer, markRepeat, markPay, markTodoCol]);
+  }, [userId, getQ, setQ, send, scheduleRetry, load, updateServer, markRepeat, markPay, markOpts, markTodoCol]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -950,6 +955,11 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       done += pTodos.length + pChecks.length;
       onProgress?.(done, total);
     };
+    // 027 전이면 옛 restore_todos 가 추가 설정을 말없이 빠뜨리므로 복원하지 않고 알림
+    if (todoMiss.current.opts && todoRows.some((r) => needsOpts(r.opts))) {
+      await load();
+      throw Object.assign(new Error('DB 업데이트(027)가 필요해요'), { code: 'need027' });
+    }
     for (let i = 0; i < todoRows.length; i += CHUNK) await callTodos(todoRows.slice(i, i + CHUNK), []);
     for (let i = 0; i < checkRows.length; i += CHUNK) await callTodos([], checkRows.slice(i, i + CHUNK));
     await load();
@@ -1020,6 +1030,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     todoChecks: view.todoChecks,
     repeatReady,
     payReady,
+    optsReady,
     recurring: view.recurring,
     categories: view.categories,
     catBudgets: view.catBudgets,

@@ -266,3 +266,38 @@ console.log('edge function tests: all passed');
   assert.equal((await call({ type: 'TODO' }, 'wrong')).status, 401);
   console.log('ok 12. 할 일 푸시: 알림 시각·시간대, 끈 기기·할 일 없는 가계부 제외, 내 것과 공동, 처리한 반복 제외');
 }
+{
+  // 시각 지정 푸시(TODO_AT): 정한 시각이 된 것만, 한 번만, 내 것과 공동, 끈 기기·방해 금지 제외, 시간대별
+  const L7 = 'ledger-at';
+  const iso = (tz, ms = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(new Date(Date.now() + ms)).split(' ');
+  const [day, at] = iso('Asia/Seoul');
+  const [, later] = iso('Asia/Seoul', 3 * 3600e3);
+  const t = (id, o = {}) => ({ id, user_id: L7, title: id, memo: '', due: day, member_id: null, done: false, rule: null, opts: { at }, ...o });
+  db.todos.push(t('now'), t('m2것', { member_id: 'm2' }), t('done', { done: true }), t('later', { opts: { at: later } }), t('none', { opts: null }));
+  db.settings.push({ user_id: L7, members: [{ id: 'm1', name: '민지' }, { id: 'm2', name: '준호' }] });
+  db.push_subscriptions.push(sub('at1', L7, 'y1'), sub('at2', L7, 'y2', { todoMe: 'm1' }), sub('at3', L7, 'y3', { todoAt: false }),
+    sub('at4', L7, 'y4', { quiet: true, quietStart: '00:00', quietEnd: '23:59' }), sub('at5', L7, 'y5', { tz: 'America/New_York' }));
+  const run = async () => { sent.length = 0; const r = await call({ type: 'TODO_AT' }); assert.equal(r.status, 200); return sent.map((x) => `${x.endpoint.split('/').pop()}:${x.msg.title}`).sort(); };
+  assert.deepEqual(await run(), ['at1:⏰ m2것', 'at1:⏰ now', 'at2:⏰ now']);
+  assert.equal(db.todo_push_log.length, 3);
+  assert.deepEqual(await run(), [], '두 번 보내지 않음');
+  // 이미 끝낸 반복은 안 감, 완료 기록을 읽어 확인
+  db.todos.push(t('rep', { rule: { freq: 'day', every: 1, active: true } }));
+  db.todo_checks.push({ id: `tc-rep-${day}`, user_id: L7, todo_id: 'rep', date: day, status: 'done' });
+  assert.deepEqual(await run(), []);
+  db.todo_checks = db.todo_checks.filter((c) => c.todo_id !== 'rep');
+  assert.deepEqual(await run(), ['at1:⏰ rep', 'at2:⏰ rep']);
+  assert.equal((await call({ type: 'TODO_AT' }, 'wrong')).status, 401);
+  console.log('ok 13. 할 일 시각 푸시: 정한 시각만, 한 번만, 내 것과 공동, 끈 기기·방해 금지·다른 시간대 제외');
+
+  // 담당 지정 푸시(TODO_ASSIGN): 새로 맡은 사람의 기기에만
+  db.push_subscriptions.push(sub('as1', L7, 'z1', { todoMe: 'm2' }), sub('as2', L7, 'z2', { todoMe: 'm2', todoAssign: false }));
+  const assign = async (record, old_record = null) => { sent.length = 0; await call({ type: 'TODO_ASSIGN', record, old_record }); return sent.map((x) => `${x.endpoint.split('/').pop()}:${x.msg.title}:${x.msg.body}`); };
+  const rec2 = t('청소', { member_id: 'm2', opts: { by: 'm1' } });
+  assert.deepEqual(await assign(rec2), ['as1:민지님이 할 일을 맡겼어요:청소']);
+  assert.deepEqual(await assign({ ...rec2, title: '대청소' }, rec2), []);
+  assert.deepEqual(await assign({ ...rec2, opts: { by: 'm2' } }), []);
+  assert.deepEqual(await assign(rec2, { ...rec2, member_id: 'm1' }), ['as1:민지님이 할 일을 맡겼어요:청소']);
+  assert.equal((await call({ type: 'TODO_ASSIGN' })).status, 400);
+  console.log('ok 14. 할 일 담당 푸시: 새로 맡은 사람의 기기만, 맡긴 사람·그대로인 담당·끈 기기 제외');
+}

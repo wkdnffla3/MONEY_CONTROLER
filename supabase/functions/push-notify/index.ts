@@ -9,6 +9,8 @@
 //         → 결제일이 2일 남은 카드 청구액을 푸시
 // 흐름 5: pg_cron 이 매시간 { type: 'TODO' } 로 호출 (supabase/026_todo_push_schedule.sql)
 //         → 지금이 할 일 알림 시각인 기기에 오늘·지난 할 일을 모아 푸시
+// 흐름 6: pg_cron 이 5분마다 { type: 'TODO_AT' } (028) → 할 일에 정한 시각이 된 것을 푸시
+// 흐름 7: 할 일 담당이 정해지면 DB 트리거가 { type: 'TODO_ASSIGN' } (028) → 맡은 사람의 기기에 푸시
 //
 // 필요한 비밀 값 (supabase secrets set ...): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, WEBHOOK_SECRET
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어줌 (service_role 키는 이 서버 함수 안에만 있음)
@@ -17,6 +19,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildNotification, buildReport, normalizePrefs, reportRange, shouldSend, isPushEndpoint, pushTopic, localToday, localMinutes } from '../_shared/notifyMessage.js';
 import { addDays, budgetCrossings, buildBudgetNote, buildCardDueNote, cardDueToday, daysInMonth } from '../_shared/alerts.js';
+import { buildAssignNote, dueAlarms, newAssignees } from '../_shared/todoAlarm.js';
 import { buildTodoNote } from '../_shared/todoNote.js';
 
 const env = (k: string) => (Deno.env.get(k) || '').trim();
@@ -52,11 +55,13 @@ Deno.serve(async (req) => {
   }
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return json(500, { error: 'VAPID keys not set' });
 
-  let payload: { type?: string; table?: string; record?: Record<string, unknown>; period?: string };
+  let payload: { type?: string; table?: string; record?: Record<string, unknown>; old_record?: Record<string, unknown> | null; period?: string };
   try { payload = await req.json(); } catch { return json(400, { error: 'bad json' }); }
   if (payload.type === 'REPORT') return sendReports(payload.period);
   if (payload.type === 'CARD_DUE') return sendCardDue();
   if (payload.type === 'TODO') return sendTodos();
+  if (payload.type === 'TODO_AT') return sendAlarms();
+  if (payload.type === 'TODO_ASSIGN') return sendAssign(payload.record, payload.old_record);
   const { type, table, record } = payload;
   if (!table || !TABLES.has(table) || type !== 'INSERT' || !record || typeof record.user_id !== 'string') {
     return json(200, { skipped: 'not a new entry' });
@@ -312,13 +317,14 @@ async function sendTodos() {
 
   const total = { ledgers: 0, sent: 0, skipped: 0, removed: 0, empty: 0 };
   for (const [ledgerId, list] of byLedger) {
-    type Row = { id: string; title: string; due: string | null; member_id: string | null; done: boolean; rule?: unknown };
-    const load = (cols: string) => fetchAllRows<Row>(() => admin.from('todos').select(cols).eq('user_id', ledgerId));
-    // 024 전이면 rule 칸이 없음 → 빼고 다시 (023 전이면 둘 다 실패 → 건너뜀)
-    let r = await load('id, title, due, member_id, done, rule');
-    if (r.error) r = await load('id, title, due, member_id, done');
+    type Row = { id: string; title: string; due: string | null; member_id: string | null; done: boolean; rule?: unknown; opts?: unknown };
+    const load0 = (cols: string) => fetchAllRows<Row>(() => admin.from('todos').select(cols).eq('user_id', ledgerId));
+    // 027·024 전이면 opts·rule 칸이 없음 → 빼고 다시 (023 전이면 모두 실패 → 건너뜀)
+    let r = await load0('id, title, due, member_id, done, rule, opts');
+    if (r.error) r = await load0('id, title, due, member_id, done, rule');
+    if (r.error) r = await load0('id, title, due, member_id, done');
     if (r.error) { console.error('todo load failed', ledgerId, r.error.message); continue; }
-    const todos = Object.fromEntries((r.data || []).map((t) => [t.id, { title: t.title, due: t.due, memberId: t.member_id, done: t.done, rule: t.rule }]));
+    const todos = Object.fromEntries((r.data || []).map((t) => [t.id, { title: t.title, due: t.due, memberId: t.member_id, done: t.done, rule: t.rule, opts: t.opts }]));
     const checks: Record<string, unknown> = {};
     if ((r.data || []).some((t) => t.rule)) {
       const since = addDays(ymdOf(localToday(now, 'UTC')), -400);
@@ -341,6 +347,71 @@ async function sendTodos() {
     if (any) total.ledgers += 1; else total.empty += 1;
   }
   return json(200, { type: 'TODO', ...total });
+}
+
+type TodoRow = { id: string; title: string; memo?: string; due: string | null; member_id: string | null; done: boolean; rule?: unknown; opts?: unknown };
+// deno-lint-ignore no-explicit-any
+const todoOf = (t: any) => ({ title: t.title, memo: t.memo, due: t.due, memberId: t.member_id, done: t.done, rule: t.rule, opts: t.opts });
+
+// 시각 지정 푸시 (5분마다, 028): 기기 시간대로 정한 시각이 된 것(15분 늦은 것까지). 보낸 기록을 먼저 남겨 두 번 보내지 않음
+async function sendAlarms() {
+  const now = new Date();
+  const { data: subs, error } = await fetchAllRows<Sub>(() => admin
+    .from('push_subscriptions')
+    .select('id, user_id, device_id, endpoint, p256dh, auth, prefs'));
+  if (error) return json(500, { error: error.message });
+  const byLedger = new Map<string, Sub[]>();
+  for (const s of (subs || []) as Sub[]) {
+    if (s.user_id && shouldSend('todoAt', s.prefs, now)) byLedger.set(s.user_id, [...(byLedger.get(s.user_id) || []), s]);
+  }
+  const total = { due: 0, sent: 0, skipped: 0, removed: 0 };
+  for (const [ledgerId, list] of byLedger) {
+    const r = await fetchAllRows<TodoRow>(() => admin.from('todos').select('id, title, memo, due, member_id, done, rule, opts').eq('user_id', ledgerId).not('opts', 'is', null));
+    if (r.error) { console.error('todo load failed', ledgerId, r.error.message); continue; }
+    const rows = r.data || [];
+    if (!rows.length) continue;
+    const todos = Object.fromEntries(rows.map((t) => [t.id, todoOf(t)]));
+    const { data: st } = await admin.from('settings').select('members').eq('user_id', ledgerId).maybeSingle();
+    const members = Array.isArray(st?.members) ? st.members : [];
+    const alarms = (s: Sub, checks: unknown) => {
+      const p = normalizePrefs(s.prefs);
+      return dueAlarms({ todos, checks, today: ymdOf(localToday(now, p.tz)), minutes: localMinutes(now, p.tz), me: p.todoMe, members });
+    };
+    // 알릴 것이 있을 때만 완료 기록을 읽음
+    if (!list.some((s) => alarms(s, {}).length)) continue;
+    const since = addDays(ymdOf(localToday(now, 'UTC')), -400);
+    const c = await fetchAllRows<{ id: string; status: string }>(() => admin.from('todo_checks').select('id, status').eq('user_id', ledgerId).gte('date', since));
+    if (c.error) { console.error('todo checks load failed', ledgerId, c.error.message); continue; }
+    const checks = Object.fromEntries((c.data || []).map((x) => [x.id, x]));
+    for (const s of list) {
+      for (const a of alarms(s, checks)) {
+        total.due += 1;
+        const id = `${a.key}|${s.id}`;
+        const { data: got, error: e } = await admin.from('todo_push_log').upsert({ id, user_id: ledgerId }, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+        if (e) { console.error('todo push log failed', e.message); continue; }
+        if (!got?.length) continue; // 이미 보냄
+        const x = await pushTo([s], a.note);
+        total.sent += x.sent; total.skipped += x.skipped; total.removed += x.removed;
+        if (!x.sent && !x.removed) await admin.from('todo_push_log').delete().eq('id', id); // 못 보냈으면 다음 번에 다시
+      }
+    }
+  }
+  return json(200, { type: 'TODO_AT', ...total });
+}
+
+// 담당 지정 푸시: 새로 맡은 사람을 "이 기기를 쓰는 사람"으로 정한 기기에만. 맡긴 사람 자신(opts.by)은 빼고
+async function sendAssign(record?: Record<string, unknown>, old?: Record<string, unknown> | null) {
+  if (!record || typeof record.user_id !== 'string' || typeof record.id !== 'string') return json(400, { error: 'bad record' });
+  const t = todoOf(record);
+  const to = newAssignees(t, old ? todoOf(old) : null);
+  if (!to.length) return json(200, { type: 'TODO_ASSIGN', skipped: 'no new assignee' });
+  const ledgerId = record.user_id;
+  const { data: subs, error } = await admin.from('push_subscriptions').select('id, device_id, endpoint, p256dh, auth, prefs').eq('user_id', ledgerId);
+  if (error) return json(500, { error: error.message });
+  const { data: st } = await admin.from('settings').select('members').eq('user_id', ledgerId).maybeSingle();
+  const members = Array.isArray(st?.members) ? st.members : [];
+  const x = await pushTo(((subs || []) as Sub[]).filter((s) => to.includes(normalizePrefs(s.prefs).todoMe)), buildAssignNote(record.id, t, members));
+  return json(200, { type: 'TODO_ASSIGN', ...x });
 }
 
 function ymdOf(t: Date) {
