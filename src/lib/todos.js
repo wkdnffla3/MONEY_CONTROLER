@@ -1,6 +1,6 @@
 // 할 일(023)·일·주·월 보기·반복(024) 도우미
 import { SHARED } from './members.js';
-import { addDays, isOn, pendingDate, statusOf, streak } from './todoRepeat.js';
+import { addDays, isOn, mondayOf, occView, occurrencesOn, pending, statusOf, streak } from './todoRepeat.js';
 
 /** 다음 날 (YYYY-MM-DD) */
 export const nextDay = (date) => addDays(date, 1);
@@ -19,11 +19,55 @@ const byCreated = (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1);
 const byDue = (a, b) => (a.due || '9999-99').localeCompare(b.due || '9999-99') || byCreated(a, b);
 const byDone = (a, b) => (b.doneAt || 0) - (a.doneAt || 0) || byCreated(a, b);
 
-/** 반복 할 일의 하루치 한 줄. due = 그 날짜, repeat = true */
-function occurrence(id, t, checks, date) {
-  const s = statusOf(checks, id, date);
-  const c = s ? checks[`tc-${id}-${date}`] : null;
-  return { ...t, id, key: `${id}@${date}`, due: date, repeat: true, done: !!s, skipped: s === 'skip', doneAt: c?.at ?? null, by: c?.by ?? null };
+/** 반복 할 일의 하루치 한 줄. occ = 원래 날짜(기록 기준), due = 할 날짜(옮겼으면 다름), repeat = true */
+function occurrence(id, t, checks, occ, due = occ, open = false) {
+  const s = open ? null : statusOf(checks, id, occ);
+  const c = s ? checks[`tc-${id}-${occ}`] : null;
+  const v = occView(t, occ, due);
+  // 번갈아 맡는 것 중 이미 처리한 차례: 순서가 바뀌었어도 처리한 사람 것으로
+  const memberId = s && t.opts?.turn && (t.rule.after || occ < (t.rule.from || '')) ? c.by : v.memberId;
+  return { ...v, memberId, id, key: `${id}@${occ}`, repeat: true, done: !!s, skipped: s === 'skip', doneAt: c?.at ?? null, by: c?.by ?? null };
+}
+/** 반복 할 일의 그 날짜 줄들. 규칙에 없는 날짜라도 기록이 있으면 보임 */
+function rowsOn(id, t, checks, date) {
+  const occs = occurrencesOn(t, date);
+  const rows = occs.map((o) => occurrence(id, t, checks, o, date, !!t.rule.after));
+  if (!occs.includes(date) && statusOf(checks, id, date) && !(t.opts?.ex?.[date]?.date > '' && isOn(t, date))) rows.push(occurrence(id, t, checks, date));
+  return rows;
+}
+
+// ---- 주·월 목표 (opts.goal): due = 그 주 일요일 / 그달 말일 ----
+export const goalEnd = (goal, date) => (goal === 'week' ? addDays(mondayOf(date), 6) : addDays(addMonths(`${date.slice(0, 7)}-01`, 1), -1));
+export const GOAL_TEXT = { week: '이번 주 안에', month: '이번 달 안에' };
+/** 그 날짜가 든 주·달의 목표 */
+export function goalsOn(todos, date) {
+  const list = Object.entries(todos).filter(([, t]) => t.opts?.goal && t.due === goalEnd(t.opts.goal, date)).map(([id, t]) => ({ ...t, id, key: id }));
+  return [...list.filter((t) => !t.done).sort(byCreated), ...list.filter((t) => t.done).sort(byDone)];
+}
+
+/**
+ * 달성률: from~to 의 할 일 중 오늘 전까지의 것과 이미 끝낸 것(건너뛴 것은 뺌). 담당별 by 포함
+ * 반복 완료 기록은 최근 400일 것만 있으므로 그 전은 null
+ */
+export function achievement(todos, checks, from, to, today) {
+  if (from < addDays(today, -395)) return null;
+  const r = { total: 0, done: 0, by: {} };
+  const put = (memberId, done) => {
+    const m = (r.by[memberId || ''] ||= { total: 0, done: 0 });
+    r.total += 1; m.total += 1;
+    if (done) { r.done += 1; m.done += 1; }
+  };
+  const last = to < today ? to : today;
+  for (const [id, t] of Object.entries(todos)) {
+    if (!t.rule) {
+      if (t.due && t.due >= from && t.due <= to && (t.done || t.due < today)) put(t.memberId, t.done);
+      continue;
+    }
+    for (let d = from; d <= last; d = addDays(d, 1)) {
+      for (const x of rowsOn(id, t, checks, d)) if (!x.skipped && (x.done || d < today)) put(x.memberId, x.done);
+    }
+  }
+  return r;
 }
 
 /**
@@ -35,18 +79,17 @@ export function splitTodos(todos, checks = {}, today = '9999-12-31') {
   for (const [id, t] of Object.entries(todos)) {
     if (!t.rule) { (t.done ? done : open).push({ ...t, id, key: id }); continue; }
     rules.push({ ...t, id, key: id, streak: streak(id, t, checks, today) });
-    const d = pendingDate(id, t, checks, today);
-    if (d) open.push(occurrence(id, t, checks, d));
-    if (statusOf(checks, id, today)) done.push(occurrence(id, t, checks, today));
+    for (const p of pending(id, t, checks, today)) open.push(occurrence(id, t, checks, p.occ, p.due, true));
+    done.push(...rowsOn(id, t, checks, today).filter((x) => x.done));
   }
   return { open: open.sort(byDue), done: done.sort(byDone), rules: rules.sort(byCreated) };
 }
 
-/** 그 날짜의 할 일: 남은 것 먼저, 그다음 처리한 것 */
+/** 그 날짜의 할 일(주·월 목표 제외): 남은 것 먼저, 그다음 처리한 것 */
 export function todosOn(todos, checks, date) {
   const list = [];
   for (const [id, t] of Object.entries(todos)) {
-    if (!t.rule) { if (t.due === date) list.push({ ...t, id, key: id }); } else if (isOn(t, date) || statusOf(checks, id, date)) list.push(occurrence(id, t, checks, date));
+    if (!t.rule) { if (t.due === date && !t.opts?.goal) list.push({ ...t, id, key: id }); } else list.push(...rowsOn(id, t, checks, date));
   }
   return [...list.filter((t) => !t.done).sort(byCreated), ...list.filter((t) => t.done).sort(byDone)];
 }
@@ -73,7 +116,7 @@ export function addMonths(date, n) {
 
 /** 탭 숫자: 오늘까지거나 지난, 아직 안 한 할 일 (반복은 지금 할 차례) */
 export const dueCount = (todos, today, checks = {}) => Object.entries(todos)
-  .filter(([id, t]) => (t.rule ? pendingDate(id, t, checks, today) : !t.done && t.due && t.due <= today)).length;
+  .reduce((n, [id, t]) => n + (t.rule ? pending(id, t, checks, today).length : !t.done && t.due && t.due <= today ? 1 : 0), 0);
 
 /** 완료 ↔ 되돌리기 */
 export const toggled = (t, now = Date.now()) => ({ ...t, done: !t.done, doneAt: t.done ? null : now });

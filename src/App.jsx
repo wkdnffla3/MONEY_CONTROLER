@@ -51,15 +51,16 @@ import FavoritesBar from './components/FavoritesBar';
 import { useComments } from './hooks/useComments';
 import CommentThread from './components/CommentThread';
 import { useBoard } from './hooks/useBoard';
+import { buildAssignNote, dueAlarms, newAssignees } from '../supabase/functions/_shared/todoAlarm.js';
 import { buildTodoNote } from '../supabase/functions/_shared/todoNote.js';
 import { syncPushPrefs } from './lib/push';
 import { setPrefs } from './lib/notify';
-import { dueCount, payTxIdOf, readTodoMoney, readTodoView, toggled, whoToMember, writeTodoMoney, writeTodoView } from './lib/todos';
-import { checkId, mondayOf, sameSchedule } from './lib/todoRepeat';
+import { dueCount, goalEnd, payTxIdOf, readTodoMoney, readTodoView, toggled, whoToMember, writeTodoMoney, writeTodoView } from './lib/todos';
+import { addDays, checkId, keepTurn, mondayOf, rolled, sameSchedule, unrolled } from './lib/todoRepeat';
 import { boardPostId, isBoardHash } from './lib/board';
 import SubscriptionFinder from './components/SubscriptionFinder';
 import { detectSubscriptions, findMonthEndSlips, pauseForSlip, ruleFromSuggestion, suggestionStartText } from './lib/subscriptions';
-import { isValidItem, isValidTx } from './lib/outbox';
+import { MAX_TODO_EX, isValidItem, isValidTx } from './lib/outbox';
 import { EMPTY_FILTERS } from './lib/searchFilters';
 import { Lazy, prefetchScreens } from './lib/lazyScreens';
 import ScreenBoundary from './components/ScreenBoundary';
@@ -260,6 +261,45 @@ export default function App() {
     writeSeen(ledgerId, seen.add(tag));
     showNoteRef.current(note);
   }, [ledgerId, ledger.status, ledger.serverLoaded, online, ledger.todos, ledger.todoChecks, alertDay, members, household.personId, auth.user?.id]);
+  // 할 일 시각 알림: 앱을 켜 둔 동안 30초마다 확인, 한 번 보인 것은 다시 안 보임 (앱을 보고 있으면 서버 푸시는 생략되므로)
+  const alarmRef = useRef(null);
+  alarmRef.current = { ledgerId, ready: ledger.status === 'ok' && (ledger.serverLoaded || !online), todos: ledger.todos, checks: ledger.todoChecks, members, personId: household.personId, uid: auth.user?.id };
+  useEffect(() => {
+    if (!ledgerId) return undefined;
+    const tick = () => {
+      const c = alarmRef.current;
+      if (!c.ready || c.ledgerId !== ledgerId) return;
+      const now = new Date();
+      const me = getMe(ledgerId !== c.uid ? `${c.uid}@${ledgerId}` : ledgerId) || c.personId || null;
+      const list = dueAlarms({ todos: c.todos, checks: c.checks, today: todayStr(), minutes: now.getHours() * 60 + now.getMinutes(), me, members: c.members });
+      if (!list.length) return;
+      const seen = readSeen(ledgerId);
+      const fresh = list.filter((a) => !seen.has(`at:${a.key}`));
+      if (!fresh.length) return;
+      for (const a of fresh) seen.add(`at:${a.key}`);
+      writeSeen(ledgerId, seen);
+      for (const a of fresh) showNoteRef.current(a.note);
+    };
+    tick();
+    const timer = setInterval(tick, 30000);
+    const onShow = () => { if (!document.hidden) tick(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onShow); };
+  }, [ledgerId, ledger.status, ledger.serverLoaded, online, ledger.todos]);
+  // 담당 지정 알림: 앱을 켜 둔 동안 다른 사람이 나에게 맡긴 것 (처음 받은 목록은 기준으로만)
+  const assignBase = useRef({});
+  useEffect(() => {
+    if (!ledgerId || ledger.status !== 'ok' || !ledger.serverLoaded) return;
+    const prev = assignBase.current.id === ledgerId ? assignBase.current.todos : null;
+    assignBase.current = { id: ledgerId, todos: ledger.todos };
+    if (!prev || prev === ledger.todos) return;
+    const c = alarmRef.current;
+    const me = getMe(ledgerId !== c.uid ? `${c.uid}@${ledgerId}` : ledgerId) || c.personId || null;
+    if (!me) return;
+    for (const [id, t] of Object.entries(ledger.todos)) {
+      if (t !== prev[id] && newAssignees(t, prev[id]).includes(me)) showNoteRef.current(buildAssignNote(id, t, c.members));
+    }
+  }, [ledgerId, ledger.status, ledger.serverLoaded, ledger.todos]);
   const cardUsage = useMemo(() => {
     const u = {};
     for (const t of allTx) if (t.cardId) u[t.cardId] = (u[t.cardId] || 0) + 1;
@@ -536,30 +576,49 @@ export default function App() {
     : mondayOf(todoDate) === mondayOf(todayStr()) ? todayStr() : mondayOf(todoDate);
   const [todoMoney, setTodoMoney] = useState(readTodoMoney); // 납부일 함께 보기
   const toggleTodoMoney = () => setTodoMoney((v) => { writeTodoMoney(!v); return !v; });
-  const todoCheck = (t, status) => ledger.saveTodoCheck(checkId(t.id, t.due), status
-    ? { todoId: t.id, date: t.due, status, by: findMember(members, meId) ? meId : null, at: Date.now() } : null);
+  // 저장한 사람을 남김(opts.by) → 스스로 맡은 것은 알리지 않음
+  const withBy = (t) => ({ ...t, opts: findMember(members, meId) ? { ...t.opts, by: meId } : t.opts ? { ...t.opts, by: null } : null });
+  // 완료한 날 기준 반복(rule.after)은 오늘 날짜로 기록하고 다음 차례를 오늘부터 다시 셈
+  const rollTodo = (id, status) => ledger.saveTodo(id, withBy(rolled(todos[id], todayStr()))).then(() => todoCheck({ id, occ: todayStr() }, status));
+  const todoCheck = (t, status) => ledger.saveTodoCheck(checkId(t.id, t.occ), status
+    ? { todoId: t.id, date: t.occ, status, by: findMember(members, meId) ? meId : null, at: Date.now() } : null);
   const todoActions = {
-    add: (d) => notifySaved(ledger.saveTodo(newId(), { ...d, done: false, doneAt: null, createdAt: Date.now() }), '할 일을 추가했어요'),
+    add: (d) => notifySaved(ledger.saveTodo(newId(), { ...withBy(d), done: false, doneAt: null, createdAt: Date.now() }), '할 일을 추가했어요'),
     openNew: (prefill) => setSheet({ kind: 'todo', prefill }),
     // 수정 창을 연 순간의 내용과 버전을 기억 → 그사이 다른 기기가 고쳤으면 알림 (017)
-    open: (id) => setSheet({ kind: 'todo', id, initial: todos[id], base: ledger.verOf('todo', id) }),
-    toggle: ({ id, repeat, done, due }) => {
+    open: (id, occ) => setSheet({ kind: 'todo', id, occ, initial: todos[id], base: ledger.verOf('todo', id) }),
+    toggle: ({ id, repeat, done, occ, title, memberId }) => {
       const t = todos[id];
       if (!t) return;
-      (repeat ? todoCheck({ id, due }, done ? null : 'done') : ledger.saveTodo(id, toggled(t))).catch(fail('저장하지 못했어요'));
+      const after = repeat && t.rule?.after;
+      const back = after && done ? unrolled(t, occ) : null;
+      (after && !done ? rollTodo(id, 'done')
+        : back ? ledger.saveTodo(id, withBy(back)).then(() => todoCheck({ id, occ }, null))
+          : repeat ? todoCheck({ id, occ }, done ? null : 'done') : ledger.saveTodo(id, toggled(t))).catch(fail('저장하지 못했어요'));
       if (done || !t.pay) return;
       // 완료하면 가계부에 기록 (025): 채워진 지출 입력창. 이미 기록했으면 다시 열지 않음
-      const txId = payTxIdOf(id, repeat ? due : null);
+      const txId = payTxIdOf(id, after ? todayStr() : repeat ? occ : null);
       if (ledger.tx[txId]) { show('가계부에 이미 기록했어요', () => setSheet({ kind: 'edit', id: txId }), { label: '내역 보기' }); return; }
       setSheet({ kind: 'add', txId, prefill: { id: txId, type: 'expense', amount: t.pay.amount, category: t.pay.category, cardId: t.pay.cardId ?? null,
-        memo: t.title, memberId: t.memberId || meId, date: todayStr() } });
+        memo: title, memberId: memberId || meId, date: todayStr() } });
       show('완료했어요. 가계부에도 저장할지 확인해 주세요.');
     },
-    skip: (t) => notifySaved(todoCheck(t, 'skip'), '이번에는 건너뛰었어요', () => todoCheck(t, null).catch(fail('되돌리지 못했어요'))),
+    skip: (t) => {
+      const cur = todos[t.id];
+      if (!cur?.rule?.after) { todoActions.skipOnce(t); return; }
+      const at = todayStr();
+      notifySaved(rollTodo(t.id, 'skip'), '이번에는 건너뛰었어요', () => {
+        const now = latestRef.current.todos[t.id];
+        const back = now && unrolled(now, at);
+        (back ? ledger.saveTodo(t.id, withBy(back)) : Promise.resolve()).then(() => todoCheck({ id: t.id, occ: at }, null)).catch(fail('되돌리지 못했어요'));
+      });
+    },
+    skipOnce: (t) => notifySaved(todoCheck(t, 'skip'), '이번에는 건너뛰었어요', () => todoCheck(t, null).catch(fail('되돌리지 못했어요'))),
     // 날짜 옮기기 (미루기). 되돌리기는 옮긴 것의 날짜만 다시
     move: (rows, to) => {
       const before = rows.filter((t) => todos[t.id]).map((t) => ({ id: t.id, due: todos[t.id].due }));
-      notifySaved(ledger.saveTodos(before.map(({ id }) => ({ id, data: { ...todos[id], due: to } }))),
+      const dueOf = (t) => (t.opts?.goal ? goalEnd(t.opts.goal, to) : to); // 주·월 목표는 그 주·달의 끝으로
+      notifySaved(ledger.saveTodos(before.map(({ id }) => ({ id, data: { ...todos[id], due: dueOf(todos[id]) } }))),
         before.length > 1 ? `${before.length}개를 옮겼어요` : '날짜를 옮겼어요',
         () => {
           const now = latestRef.current.todos;
@@ -571,7 +630,7 @@ export default function App() {
       const t = todos[id];
       if (!t?.rule) return;
       const on = !t.rule.active;
-      notifySaved(ledger.saveTodo(id, { ...t, rule: { ...t.rule, active: on, ...(on ? { from: todayStr() } : {}) } }), on ? '반복을 다시 시작했어요' : '반복을 멈췄어요');
+      notifySaved(ledger.saveTodo(id, { ...t, rule: { ...t.rule, active: on, ...(on && !t.rule.after ? { from: todayStr() } : {}) }, opts: on ? keepTurn(id, t, ledger.todoChecks) ?? null : t.opts ?? null }), on ? '반복을 다시 시작했어요' : '반복을 멈췄어요');
     },
     remove: (id, base) => {
       const t = todos[id];
@@ -588,16 +647,29 @@ export default function App() {
     },
     recheck: () => ledger.reload().then(() => ledger.syncNow()),
   };
-  const saveTodo = ({ id, initial, base }, d) => {
+  const saveTodo = ({ id, initial, base }, d, occ) => {
     closeSheet();
+    // 이번 것만 고치기 (opts.ex): 60일 지난 것은 지우고 20개까지
+    if (occ) {
+      const t = todos[id] || initial;
+      const ex = Object.fromEntries(Object.entries({ ...t.opts?.ex, [occ]: d }).filter(([k, v]) => v && (k === occ || (v.date || k) > addDays(todayStr(), -60)))
+        .sort(([a], [b]) => (a === occ ? 1 : b === occ ? -1 : a.localeCompare(b))).slice(-MAX_TODO_EX));
+      const next = withBy({ ...t, opts: { ...t.opts, ex } });
+      notifySaved(ledger.saveTodo(id, next, { base }), d ? '이번 것만 고쳤어요' : '원래대로 되돌렸어요');
+      return;
+    }
     if (!id) { todoActions.add(d); return; }
     const t = { ...(todos[id] || initial), ...d };
     if (t.rule) {
       t.done = false; t.doneAt = null;
       // 반복 날짜를 바꾸면 오늘부터 새 날짜로 (지난날이 새 규칙으로 밀린 것처럼 보이지 않게)
-      if (initial?.rule && !sameSchedule(initial, t)) t.rule = { ...t.rule, from: todayStr() };
+      if (initial?.rule && !sameSchedule(initial, t)) {
+        t.rule = { ...t.rule, from: t.rule.after ? null : todayStr(), prev: null };
+        // 번갈아 순서는 그대로 두었으면 다음 사람부터 이어서
+        if (String(initial.opts?.turn || '') === String(t.opts?.turn || '')) t.opts = keepTurn(id, { ...initial, opts: t.opts }, ledger.todoChecks);
+      }
     }
-    notifySaved(ledger.saveTodo(id, t, { base }), '할 일을 고쳤어요');
+    notifySaved(ledger.saveTodo(id, withBy(t), { base }), '할 일을 고쳤어요');
   };
   const saveShopItem = (id, data) => { closeSheet(); notifySaved(ledger.saveItem(id, data), id in shopItems ? '수정했어요' : `${data.name} 추가했어요`); };
   const confirmPurchase = (cartIds, opts) => {
@@ -926,7 +998,7 @@ export default function App() {
         {page === 'shopping' ? (
           <ShoppingPage items={shopItems} members={members} defaultMemberId={meId} actions={shop} />
         ) : page === 'todo' ? (
-          <TodoPage todos={todos} checks={ledger.todoChecks} repeatReady={ledger.repeatReady} payReady={ledger.payReady}
+          <TodoPage todos={todos} checks={ledger.todoChecks} repeatReady={ledger.repeatReady} payReady={ledger.payReady} optsReady={ledger.optsReady}
             money={{ txs: allTx, cards: ledger.cards, recurring: ledger.recurring, show: todoMoney, toggle: toggleTodoMoney, open: (kind) => setSheet({ kind: kind === 'card' ? 'cards' : 'recurring' }) }}
             view={todoView} onView={changeTodoView} date={todoDate} onDate={pickTodoDate} newDue={todoNewDue} members={members} today={todayStr()} ready={ledger.todosTable}
             who={todoWhoValid} onWho={setTodoWho} actions={todoActions} />
@@ -1025,8 +1097,8 @@ export default function App() {
 
       {sheet?.kind === 'todo' && (
         <Sheet title={sheet.id ? '할 일 수정' : '할 일 추가'} onClose={closeSheet} guard>
-          <TodoForm key={sheet.id || 'new'} id={sheet.id} checks={ledger.todoChecks} initial={sheet.id ? sheet.initial : null} prefill={sheet.prefill}
-            members={members} defaultMemberId={whoToMember(todoWhoValid)} today={todayStr()} onSubmit={(d) => saveTodo(sheet, d)}
+          <TodoForm key={sheet.id || 'new'} id={sheet.id} occ={sheet.occ} checks={ledger.todoChecks} initial={sheet.id ? sheet.initial : null} prefill={sheet.prefill}
+            members={members} defaultMemberId={whoToMember(todoWhoValid)} today={todayStr()} onSubmit={(d, occ) => saveTodo(sheet, d, occ)}
             onDelete={sheet.id ? () => todoActions.remove(sheet.id, sheet.base) : undefined} />
         </Sheet>
       )}

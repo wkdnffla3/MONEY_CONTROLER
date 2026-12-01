@@ -1,5 +1,5 @@
 // 오늘·지난 할 일 알림 — 앱(앱 안 알림)과 Edge Function(아침 푸시)이 같은 파일을 씀
-import { pendingDate } from './todoRepeat.js';
+import { occView, pending } from './todoRepeat.js';
 
 const clip = (s, n) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -16,12 +16,13 @@ export function buildTodoNote({ todos = {}, checks = {}, today, me = null, membe
   const mine = me && ids.has(me) ? me : null;
   const late = []; const now = [];
   for (const [id, t] of Object.entries(todos)) {
-    if (mine && t.memberId && ids.has(t.memberId) && t.memberId !== mine) continue;
-    let due = null;
+    let rows = [];
     // 서버에서는 규칙 값이 잘못됐을 수 있음 → 그 할 일만 건너뜀
-    try { due = t.rule ? pendingDate(id, t, checks, today) : !t.done && t.due ? t.due : null; } catch { continue; }
-    if (!due || due > today) continue;
-    (due < today ? late : now).push({ title: t.title, due });
+    try { rows = t.rule ? pending(id, t, checks, today).map((p) => occView(t, p.occ, p.due)) : !t.done && t.due && t.due <= today ? [t] : []; } catch { continue; }
+    for (const x of rows) {
+      if (mine && x.memberId && ids.has(x.memberId) && x.memberId !== mine) continue;
+      (x.due < today ? late : now).push({ title: x.title, due: x.due });
+    }
   }
   if (!late.length && !now.length) return null;
   const order = [...now, ...late.sort((a, b) => b.due.localeCompare(a.due))];

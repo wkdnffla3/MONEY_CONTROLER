@@ -6,6 +6,12 @@ export function createClient() {
       select() { return b; }, delete() { st.del = true; return b; },
       eq(k, v) { st.f.push((r) => r[k] === v); return b; }, gte(k, v) { st.f.push((r) => r[k] >= v); return b; }, lte(k, v) { st.f.push((r) => r[k] <= v); return b; },
       not(k, op, v) { if (op === 'is' && v === null) st.f.push((r) => r[k] != null); return b; },
+      upsert(row) {
+        db[t] ||= [];
+        const hit = db[t].some((r) => r.id === row.id);
+        if (!hit) db[t].push(row);
+        return { select: () => Promise.resolve({ data: hit ? [] : [{ id: row.id }], error: null }) };
+      },
       order(k) { st.order = k; return b; }, range(a, z) { st.range = [a, z]; return b; },
       maybeSingle() { const rows = db[t].filter((r) => st.f.every((f) => f(r))); return Promise.resolve({ data: rows[0] || null, error: null }); },
       then(res, rej) {

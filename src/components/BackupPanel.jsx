@@ -70,6 +70,7 @@ export default function BackupPanel({ ledger, ledgerId, online, onToast }) {
       onToast?.('복원했어요');
     } catch (err) {
       if (err?.code === 'need014') setError('DB 업데이트가 필요해요. Supabase SQL Editor에서 supabase/014_restore_backup.sql 을 실행한 뒤 다시 눌러 주세요.');
+      else if (err?.code === 'need027') setError('할 일만 빼고 복원했어요. Supabase SQL Editor에서 supabase/027_todo_options.sql 을 실행하고 앱을 새로고침한 뒤 다시 누르면 할 일도 복원돼요.');
       else if (err?.code === 'need025') setError('할 일만 빼고 복원했어요. Supabase SQL Editor에서 supabase/025_todo_pay_backup.sql 을 실행한 뒤 다시 누르면 할 일도 복원돼요.');
       else if (err?.code === 'offline') setError('인터넷에 연결된 뒤 다시 눌러 주세요. (중간까지 들어간 내용은 다시 눌러도 중복되지 않아요)');
       else setError(`복원하지 못했어요: ${err?.message || err}. 다시 눌러도 중복되지 않아요.`);

@@ -46,7 +46,7 @@ src/
 public/sw.js             서비스워커: 화면 network-first, 빌드 파일 cache-first(설치 때 나뉜 화면 파일까지 import를 따라가 모두 저장), push / notificationclick
 src/lib/lazyScreens.js   첫 화면에 필요 없는 화면 목록(React.lazy) + 한가할 때 미리 받기
 src/components/ScreenBoundary.jsx  나뉜 화면 불러오는 중 표시 / 실패 시 "새 버전·새로고침" 안내
-supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~025 내용 포함 · 009·018·026 예약은 따로)
+supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~025, 027 내용 포함 · 009·018·026·028 예약은 따로)
 supabase/00N_*.sql       기존 DB용 업데이트 (번호 순서대로, 여러 번 실행해도 안전하게 작성)
 supabase/functions/push-notify/index.ts   웹 푸시 발송 Edge Function (Deno)
 supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 저장 Edge Function (연결 키 x-pay-token, --no-verify-jwt)
@@ -121,12 +121,13 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 할 일 (023) | 장보기처럼 오프라인 우선: 작업 `todo`·`todoDel`(대상 키 `todo:ID`, `isValidTodo`), 상태 `ledger.todos` `{ title(100자), memo, due, memberId(담당), done, doneAt, createdAt }`. 버전 확인은 017 방식(`base`, 충돌 알림), 트리거는 023이 따로 가짐(`bump_todo_version`, 017 없이도 실행됨). 023 전이면 `todosTable` false → 할 일 화면에만 안내(schemaNeed 대상 아님), 작업은 보관했다가 올림. 실시간은 테이블이 있는 걸 확인한 뒤 **별도 채널**로 구독(없는 테이블을 구독하면 같은 채널이 모두 실패). 완료한 것은 아래 따로, 삭제·완료한 것 지우기는 되돌리기. 변경 기록에 안 들어감. 정렬·마감 표시는 `lib/todos.js` |
 | 할 일 보기·반복 (024) | 보기 전체/일/주/월(기기별 localStorage `ledger.todoView`, 주는 월~일, 월 달력은 일요일부터). 보고 있는 날짜가 새 할 일의 마감일. 반복은 **날짜마다 줄을 만들지 않고** `todos.rule`(jsonb, 시작일 = `due`) 하나 + 처리한 날짜만 `todo_checks`(고정 ID `tc-<할 일ID>-<날짜>`, done/skip, 작업 `todoCheck`·`todoCheckDel`, 버전 확인 없이 upsert, 최근 400일만 받음). 날짜 계산은 `lib/todoRepeat.js`. "지금 할 차례"는 오늘까지의 가장 최근 반복일 하나(`pendingDate`) → 안 해도 쌓이지 않음. 횟수까지는 저장할 때 `end`로 바꿈. 다시 시작하거나 날짜 규칙을 고치면 `rule.from`=오늘(지난날이 밀린 것으로 안 보이게). 규칙 줄의 `done`은 안 씀. 할 일을 지워도 기록은 남겨 되돌리면 이어지고, 30일 지나면 DB 트리거가 가끔 정리. 024 전이면 `repeatReady` false → 반복이 있을 때만 화면에 안내, 작업은 보관(보통 할 일은 rule 칸을 빼고 저장). 실시간은 별도 채널 |
 | 할 일 알림 (026) | `_shared/todoNote.js` `buildTodoNote`(앱·함수 공용): 오늘까지·지난 할 일을 하나로. 앱: 하루 한 번(`alertSeen` 태그 `todo-<날짜>`), 서버 데이터를 받은 뒤. 푸시: cron `ledger-todo` 매시 → `{ type: 'TODO' }` → 지금이 `prefs.todoHour`(기기 시간대, 처음 8시)인 기기만. `prefs.todoMe`(이 기기 사람, App이 자동으로 맞춤)가 있으면 내 것과 공동만. 종류 `todo`, 반복 날짜 계산은 `_shared/todoRepeat.js`(`src/lib/todoRepeat.js`가 다시 내보냄). 기록을 못 받으면 보내지 않음 |
+| 할 일 추가 설정 (027·028) | `todos.opts`(jsonb, `isValidTodoOpts`) `{ goal, at, before, turn, ex, by }`. **목표** `goal` week/month: `due` = 그 주 일요일/말일(`goalEnd`), 반복과 함께 못 씀. **끝낸 날부터** `rule.after`: `due` 가 곧 다음 차례, 완료·건너뛰기 = 오늘 날짜로 기록 + `rolled`(`rule.prev` 로 되돌리기 `unrolled`). **번갈아** `turn`: 차례 번호(`occIndex`, 시작일·`from` 부터)로 정함, after 는 `turn[0]`·완료 때 돌림, 다시 셀 때 `keepTurn`. **이번 것만** `ex[원래 날짜]`(20개): 기록 ID는 늘 원래 날짜(`occ`), 화면 날짜는 `due`. 날짜·내용은 `occurrencesOn`·`occView`·`pending` 으로 읽기(`isOn` 은 규칙만). 담당 필터는 할 일이 아니라 **줄**마다. **달성률** `achievement`(오늘 전 + 끝낸 것). **시각 알림** `_shared/todoAlarm.js` `dueAlarms`(15분까지 늦게): cron 5분 → `TODO_AT` → `todo_push_log` 에 먼저 적어 한 번만. 앱은 30초마다(`alertSeen` `at:<key>`). **담당 알림** `newAssignees`(`opts.by` = 저장한 사람은 제외): DB 트리거 `notify_todo_assign` → `TODO_ASSIGN`, `prefs.todoMe` 가 그 사람인 기기만. 복원(`ledger.skip_log`)은 알리지 않음. 027 전이면 `by` 만 있는 것은 빼고 저장(`needsOpts`), 나머지는 보관 |
 | 할 일과 가계부 (025) | 납부일 함께 보기: `lib/todoMoney.js`(카드 청구일, 오늘 이후·아직 기록 전인 반복 지출), 일·주·월 보기에 보기만, 개수에 안 들어감, 기기별 `ledger.todoMoney`. 완료하면 기록: `todos.pay` `{ amount(0=그때 입력), category, cardId? }` → 완료를 먼저 저장한 뒤 채워진 지출창(저장은 사람이), 내역 ID 고정 `payTxIdOf` = `todo-<할 일ID>[-<날짜>]` → 이미 있으면 다시 열지 않음. 없는 칸(rule·pay)은 `todoMiss`로 하나씩 빼고 다시 보냄 |
 | 게시판 (021) | 온라인 전용(보낼 목록 안 거침, 백업·변경 기록 제외). `useBoard`: 글 전체는 게시판을 열었을 때만 `fetchAll`, 그 밖엔 테이블이 있는지 한 줄만 조회해 있으면 실시간 구독(021 전이면 구독 안 함). 서버 저장 뒤 화면 반영 → 실패하면 쓴 글이 입력칸에 남음, ID는 클라이언트가 만들어 다시 눌러도 하나(23505면 update). 글·의견 수정·삭제는 쓴 사람만(RLS `author = auth.uid()`), 고칠 수 있는 칸은 title·body만(칸 권한), 시각은 트리거 `board_stamp`. 주제 삭제 시 의견도 삭제(FK cascade, `(post_id, user_id)`로 같은 가계부만). 쓴 사람 이름은 댓글과 같음(`App.commentAuthor`, push-notify `AUTHORED`). 실시간 UPDATE는 바뀌지 않은 긴 칸이 null로 올 수 있어 `upsertRow`가 값 있는 칸만 덮어씀. 알림 종류 `board`(앱 안 배너 + 웹훅 `board_posts`·`board_comments`를 추가하면 푸시), 누르면 `/#board/<글ID>`. 선택 업데이트(schemaNeed 대상 아님, `BoardPage`가 안내). 게시판에선 FAB 없음(목록 위 "새 주제") |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
 ### 4.4 전체 백업·복원
-- 백업 파일(JSON, `format: 'ledger-backup'`, `version: 2` — 2에서 할 일 `todos`·`todoChecks` 추가, 1도 읽음)은 이 기기 화면 기준(보관 목록 반영) 내역·장보기·할 일·설정 전체. 할 일은 맨 뒤에 `restore_todos`(025)로 300건씩, 025 전이면 나머지를 복원한 뒤 `need025` 안내. 계정 ID는 넣지 않고 가계부 ID만. 댓글·게시판·변경 기록은 제외. 형식을 바꾸면 `version`을 올리고 `parseBackup`이 예전 버전도 읽게 한다.
+- 백업 파일(JSON, `format: 'ledger-backup'`, `version: 3` — 2에서 할 일 `todos`·`todoChecks`, 3에서 할 일 `opts` 추가, 1·2도 읽음. 027 전 DB에 opts 가 있는 백업을 복원하면 할 일만 빼고 `need027`)은 이 기기 화면 기준(보관 목록 반영) 내역·장보기·할 일·설정 전체. 할 일은 맨 뒤에 `restore_todos`(025)로 300건씩, 025 전이면 나머지를 복원한 뒤 `need025` 안내. 계정 ID는 넣지 않고 가계부 ID만. 댓글·게시판·변경 기록은 제외. 형식을 바꾸면 `version`을 올리고 `parseBackup`이 예전 버전도 읽게 한다.
 - 복원 파일은 신뢰하지 않는다: `parseBackup`이 줄마다 `isValidTx`/`isValidItem`/`SETTINGS[k].valid`로 검사하고 알려진 칸만 남긴다.
 - 내역·장보기는 보관 목록을 거치지 않고 `restoreBackup`이 `restore_backup` RPC로 300건씩 보낸다(온라인 전용, 다시 눌러도 같은 결과). 설정은 보관 목록으로.
 - "빠진 것만"(기본)은 없는 ID만 추가, 설정은 빠진 항목만 더함(예산은 0일 때만). "덮어쓰기"는 내용이 다른 줄·설정을 백업 값으로.
@@ -151,6 +152,8 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 007_notifications | `device_id`, `push_subscriptions` | 006 |
 | 008_sharing_favorites | 공유(참여자·초대·RLS 변경·함수), `favorites`, 푸시 구독 `account_id` | 007 |
 | 009_report_schedule | 리포트 예약 (선택, 프로젝트ID·비밀 값을 채워서 실행) | 008, 함수 배포 |
+| 028_todo_alarm_schedule | 시각 푸시 예약(선택) `send_todo_alarms()` + cron `ledger-todo-at` 5분(알릴 만한 할 일과 푸시 기기가 있을 때만 호출), 담당 푸시 트리거. schema.sql 에는 넣지 않음 | 009·027, 함수 재배포 |
+| 027_todo_options | `todos.opts`, `todo_push_log`(service_role 전용), `restore_todos` 에 opts 추가(025를 다시 실행하면 027도 다시 실행해야 함). 선택(schemaNeed 대상 아님, `TodoPage`가 안내) | 025 |
 | 026_todo_push_schedule | 할 일 아침 푸시 예약 (선택) `send_todo_push()` + cron `ledger-todo` 매시. 018처럼 009의 Vault 값을 씀, schema.sql 에는 넣지 않음 | 009·023, 함수 재배포 |
 | 025_todo_pay_backup | `todos.pay`(완료하면 가계부 기록), `restore_todos(p_todos, p_checks, p_overwrite)`(security invoker, 1000건 한도). 선택(schemaNeed 대상 아님) | 024 |
 | 024_todo_repeat | 반복 할 일: `todos.rule`, `todo_checks` + RLS + 정리 트리거 + 실시간. 선택(schemaNeed 대상 아님, `TodoPage`가 안내) | 023 |

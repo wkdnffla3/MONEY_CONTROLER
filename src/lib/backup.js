@@ -8,13 +8,13 @@ import { DEFAULT_CATEGORIES } from './categories.js';
 import { sameJson } from './merge.js';
 
 export const BACKUP_FORMAT = 'ledger-backup';
-export const BACKUP_VERSION = 2; // 2: 할 일(todos)·반복 기록(todoChecks) 추가
+export const BACKUP_VERSION = 3; // 2: 할 일(todos)·반복 기록(todoChecks) 추가, 3: 할 일 추가 설정(opts)
 export const MAX_BACKUP_BYTES = 30 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const SETTING_KEYS = Object.keys(SETTINGS);
 const TX_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'memberId', 'tags', 'cardId', 'inst', 'createdAt'];
 const ITEM_KEYS = ['name', 'qty', 'price', 'category', 'memberId', 'memo', 'checked', 'status', 'paid', 'txId', 'boughtAt', 'createdAt'];
-const TODO_KEYS = ['title', 'memo', 'due', 'memberId', 'done', 'doneAt', 'createdAt', 'rule', 'pay'];
+const TODO_KEYS = ['title', 'memo', 'due', 'memberId', 'done', 'doneAt', 'createdAt', 'rule', 'pay', 'opts'];
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -61,7 +61,7 @@ function normItem(i) {
 function normTodo(t) {
   return {
     title: t.title, memo: t.memo || '', due: t.due ?? null, memberId: t.memberId ?? null, done: !!t.done, doneAt: t.doneAt ?? null,
-    createdAt: Number.isSafeInteger(t.createdAt) && t.createdAt >= 0 ? t.createdAt : 0, rule: t.rule ?? null, pay: t.pay ?? null,
+    createdAt: Number.isSafeInteger(t.createdAt) && t.createdAt >= 0 ? t.createdAt : 0, rule: t.rule ?? null, pay: t.pay ?? null, opts: t.opts ?? null,
   };
 }
 const normCheck = (c) => ({ todoId: c.todoId, date: c.date, status: c.status, by: c.by ?? null, at: c.at });

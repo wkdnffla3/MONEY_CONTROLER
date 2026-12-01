@@ -209,6 +209,7 @@ export function isValidTodoRule(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r) || !Object.hasOwn(MAX_EVERY, r.freq) || !int(r.every, 1, MAX_EVERY[r.freq])) return false;
   if (typeof r.active !== 'boolean' || !(r.end == null || isDateStr(r.end)) || !(r.from == null || isDateStr(r.from))) return false;
   if (!(r.count == null || int(r.count, 1, 200))) return false;
+  if (!(r.after == null || typeof r.after === 'boolean') || !(r.prev == null || isDateStr(r.prev)) || (r.after && r.count != null)) return false;
   if (r.freq === 'week') return Array.isArray(r.days) && r.days.length >= 1 && r.days.length <= 7 && new Set(r.days).size === r.days.length && r.days.every((d) => int(d, 0, 6));
   if (r.freq === 'month') return r.nth == null ? int(r.day, 1, 31) : int(r.nth, 1, 5) && int(r.dow, 0, 6);
   return true;
@@ -217,6 +218,22 @@ export function isValidTodoRule(r) {
 export function isValidTodoPay(p) {
   return !!p && typeof p === 'object' && !Array.isArray(p) && isAmount(p.amount, 0) && isStr(p.category, 20) && (p.cardId == null || isStr(p.cardId, 64));
 }
+/** 할 일 추가 설정 (027): 주·월 목표, 알림 시각, 담당 번갈아, 이번 것만 고치기, 마지막으로 저장한 사람 */
+export const MAX_TODO_EX = 20;
+export function isValidTodoOpts(o) {
+  const at = (v) => v == null || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
+  const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(o)) return false;
+  if (!(o.goal == null || o.goal === 'week' || o.goal === 'month') || !at(o.at) || !(o.by == null || isStr(o.by, 64))) return false;
+  if (!(o.before == null || [0, 10, 30, 60, 1440].includes(o.before))) return false;
+  if (!(o.turn == null || (Array.isArray(o.turn) && o.turn.length >= 2 && o.turn.length <= 10 && o.turn.every((x) => isStr(x, 64)) && new Set(o.turn).size === o.turn.length))) return false;
+  if (o.ex == null) return true;
+  return obj(o.ex) && Object.keys(o.ex).length <= MAX_TODO_EX && Object.entries(o.ex).every(([d, e]) => isDateStr(d) && obj(e)
+    && (e.title == null || (isStr(e.title, MAX_TODO) && !!e.title.trim())) && (e.memo == null || (typeof e.memo === 'string' && e.memo.length <= MAX_MEMO))
+    && (e.memberId == null || isStr(e.memberId, 64)) && (e.date == null || isDateStr(e.date)) && at(e.at));
+}
+/** 027 칸이 꼭 필요한 설정인지 ("누가 저장했는지"만 있으면 없어도 됨) */
+export const needsOpts = (o) => !!o && Object.keys(o).some((k) => k !== 'by' && o[k] != null);
 /** 반복 할 일의 날짜별 기록 */
 export function isValidTodoCheck(c) {
   return !!c && typeof c === 'object' && isStr(c.todoId, 64) && isDateStr(c.date)
@@ -234,7 +251,9 @@ export function isValidTodo(t) {
     && (t.doneAt == null || isTime(t.doneAt))
     && isTime(t.createdAt)
     && (t.rule == null || (isDateStr(t.due) && isValidTodoRule(t.rule)))
-    && (t.pay == null || isValidTodoPay(t.pay));
+    && (t.pay == null || isValidTodoPay(t.pay))
+    && (t.opts == null || isValidTodoOpts(t.opts))
+    && !(t.opts?.goal && (t.rule || t.due == null));
 }
 
 export function isValidOp(o) {

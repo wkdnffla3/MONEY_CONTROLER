@@ -206,7 +206,7 @@ describe('백업·복원', () => {
       const file = path.join(dir, `b${no025}.json`);
       await dl.saveAs(file);
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-      assert.deepEqual([j.version, j.todos.length, j.todoChecks.length], [2, 2, 1]);
+      assert.deepEqual([j.version, j.todos.length, j.todoChecks.length], [3, 2, 1]);
       await page.click('.sheet button[aria-label="닫기"]');
       await edit(page, 'd.todos = []; d.todo_checks = []; d.transactions = [];');
       if (no025) await page.evaluate(() => sessionStorage.setItem('__no025', '1'));

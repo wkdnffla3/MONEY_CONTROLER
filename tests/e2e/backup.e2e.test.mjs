@@ -52,7 +52,7 @@ describe('백업 파일 받기', () => {
     const { json, suggested } = await downloadBackup(page, 'b1.json');
     assert.match(suggested, /^가계부-백업-\d{4}-\d{2}-\d{2}\.json$/);
     assert.equal(json.format, 'ledger-backup');
-    assert.equal(json.version, 2);
+    assert.equal(json.version, 3);
     assert.equal(json.ledgerId, 'u1');
     assert.equal(json.transactions.length, 25);
     assert.equal(json.items.length, 1);

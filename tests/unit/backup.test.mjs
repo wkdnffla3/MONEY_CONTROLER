@@ -27,7 +27,7 @@ assert.match(backupFileName(new Date(2026, 0, 5)), /^가계부-백업-2026-01-05
 assert.match(parseBackup('').error, /빈 파일/);
 assert.match(parseBackup('a,b\n1,2').error, /JSON/);
 assert.match(parseBackup('{"format":"other"}').error, /백업 파일이 아니에요/);
-assert.match(parseBackup('{"format":"ledger-backup","version":3}').error, /새로운 버전/);
+assert.match(parseBackup('{"format":"ledger-backup","version":4}').error, /새로운 버전/);
 assert.match(parseBackup('{"format":"ledger-backup"}').error, /형식을 알 수 없어요/);
 
 // 3. 잘못된 줄은 버리고 개수만 (조작된 값이 안 들어가게), 알 수 없는 칸은 버림, 같은 ID는 마지막 것
