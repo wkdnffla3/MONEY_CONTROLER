@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setup, open, menu, seedScript, settings, tx, db, norm } from './helpers.mjs';
+import { setup, open, menu, seedScript, settings, tx, db, norm, today } from './helpers.mjs';
 
 const env = setup();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-backup-'));
@@ -12,7 +12,7 @@ const rows = (n, pre = 's') => Array.from({ length: n }, (_, i) => tx(pre + i, {
 const fav = { id: 'f1', label: '커피', type: 'expense', amount: 4500, category: '카페·간식', memo: '', memberId: null, cardId: null, tags: [] };
 const base = () => seedScript({
   transactions: rows(25),
-  settingsRow: settings({ budget: 500000, recurring: [{ id: 'r1', type: 'expense', amount: 50000, category: '주거·통신', memo: '통신비', memberId: null, day: 5, start: '2026-01', end: null, last: '2026-11', active: true }] }),
+  settingsRow: settings({ budget: 500000, recurring: [{ id: 'r1', type: 'expense', amount: 50000, category: '주거·통신', memo: '통신비', memberId: null, day: 5, start: '2026-01', end: null, last: today().slice(0, 7), active: true }] }), // last = 이번 달: 언제 돌려도 자동 기록이 생기지 않게 (고정 달이면 그 달 결제일이 지난 뒤 내역이 1건 늘어 실패)
   extra: { shopping_items: [{ id: 'i1', user_id: 'u1', name: '우유', qty: 2, price: 2500, category: '식비', member_id: null, memo: '', checked: false, status: 'todo', paid: null, tx_id: null, bought_at: null, created_at: 1 }] },
 });
 

@@ -177,7 +177,8 @@ describe('설정 자동 합치기', () => {
 
   test('같은 반복 내역을 다른 기기는 기록(last), 이 기기는 금액 수정 → 칸별로 합침', async () => {
     const rule = { id: 'r1', type: 'expense', amount: 55000, category: '식비', memo: '통신비', memberId: null, day: 28, start: '2026-01', end: null, last: '2026-10', active: true };
-    const { ctx, page, errs } = await open(env, { seed: seedScript({ settingsRow: settings({ recurring: [rule] }) }) });
+    // 시계 고정(11월 18일): 실제 날짜로 돌면 12월 28일부터 앱이 12월 몫을 기록해 last가 '2026-12'가 됨
+    const { ctx, page, errs } = await open(env, { seed: seedScript({ settingsRow: settings({ recurring: [rule] }) }), contextOptions: { timezoneId: 'Asia/Seoul' }, beforeGoto: (p) => p.clock.install({ time: new Date('2026-11-18T10:00:00+09:00') }) });
     await other(page, "d.settings[0].recurring = [{ ...d.settings[0].recurring[0], last: '2026-11', memo: '통신비' }]; d.settings[0].ver = { recurring: 1 };");
     await menu(page, '반복 내역');
     await page.click('.sheet .rule-list li:has-text("통신비") button:has-text("수정")');
