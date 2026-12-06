@@ -475,6 +475,7 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 ### 2026-12-06
 - **추가** 대기 서버(Supabase 장애 대비): 집 리눅스 컴퓨터의 Supabase에 클라우드 데이터를 몇 시간마다 복사하는 `scripts/standby-sync.sh`와 설치·전환·되돌리기 안내 `docs/standby-server.md`. 같은 이메일·비밀번호로 대기용 앱에 로그인할 수 있어요
 - **추가** 장애 알림: GitHub Actions가 한 시간마다 앱 화면·DB·로그인·서버 함수를 확인하고, 장애가 나면 이슈를 열어 메일로 알려 주고 복구되면 닫아요 (`.github/workflows/healthcheck.yml`)
+- **문서** 앱 기능 전체 목록 `docs/features.md`(화면별 정리, 필요한 DB 업데이트 번호 포함)와 프로젝트 구조 그림 `docs/architecture.svg`
 - **문서** 장애 대응 방법 비교 리포트 `docs/failover-options.md`: 대기 서버·원래 주소 전환·앱 안 전환·자동 전환·유료 플랜 비교와 추천 조합
 - **문서** 개인정보 처리방침: 장애 대비 복사본 보관(최근 14회분)과 Tailscale(대기 서버 접속) 추가, 시행일 2026-12-06
 - **할 일** Actions → healthcheck → Run workflow로 한 번 실행해 표가 모두 정상인지 확인, GitHub 알림 설정에서 Actions·저장소 Watch 켜기. (대기 서버를 쓸 때만) `docs/standby-server.md` 순서대로 설치, 앞으로 클라우드에서 새 SQL을 실행하면 대기 서버에도 실행
