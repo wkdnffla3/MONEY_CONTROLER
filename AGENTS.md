@@ -9,7 +9,7 @@ AI 코딩 도우미(Claude, Gemini 등)와 사람이 함께 보는 프로젝트 
 - 개인·가족용 가계부 반응형 웹앱(PWA). 한국어 UI. **날짜는 기기 시간 기준**(오늘·이번 달·반복 내역 기록일·예산·리포트 기간). 서버의 주간·월간 리포트도 기기마다 알림 설정의 시간대(`prefs.tz`, 처음엔 기기 시간대, 없으면 Asia/Seoul)로 기간을 계산.
 - 스택: React 19 + Vite 7 (자바스크립트, 타입스크립트 아님), `@supabase/supabase-js` 2.x
 - 배포: 앱 = Vercel (`vercel.json`에 보안 헤더·CSP), DB·로그인·실시간·함수 = Supabase 무료 플랜
-- 자체 서버 운영 가이드(Supabase 셀프호스팅 + Caddy + Tailscale)는 별도 문서로 정리돼 있음. 앱 코드는 두 환경에서 같고, 빌드할 때 넣는 주소와 키만 다름
+- 대기 서버(장애 대비): 리눅스의 셀프호스팅 Supabase + Caddy + Tailscale에 `scripts/standby-sync.sh`가 몇 시간마다 클라우드 데이터(public 전체 + `auth.users`·`auth.identities`)를 복사, 같은 코드를 대기 서버 주소로 빌드한 "대기용 앱"을 따로 둠. 안내: `docs/standby-server.md`. 앱 코드는 두 환경에서 같고, 빌드할 때 넣는 주소와 키만 다름
 - 사용자와는 **한국어로**, 쉬운 말로 대화. 바뀐 결과물은 GitHub PR로 전달 (예전의 전체 zip 전달은 하지 않음). 작업 방식은 10장
 
 ## 2. 명령어
@@ -54,6 +54,7 @@ supabase/functions/_shared/payText.js     결제 문자 읽기 — src/lib/payTe
 supabase/functions/_shared/notifyMessage.js  알림·리포트 문구 — 앱과 함수가 같은 파일을 import
 supabase/functions/_shared/alerts.js  예산 초과·카드 결제일 계산과 문구 + 카드 청구 기본 계산(src/lib/cards.js가 다시 내보냄) — 앱과 함수 공용
 android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 알림 읽기). 안내: docs/android-app.md
+scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/standby-server.md
 ```
 
 ## 4. 꼭 지켜야 할 설계 원칙
@@ -171,6 +172,8 @@ android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 
 | 014_restore_backup | `restore_backup(p_tx, p_items, p_overwrite)` 백업 복원(security invoker, 1000건 한도, 앱은 300건씩). 가계부 ID는 항상 `current_ledger()`. 새로 넣는 줄은 `ledger.skip_log='restore'`로 기록 생략, 덮어쓰기(UPDATE)는 기록. 넣는 줄의 `device_id`는 비어 있어 푸시 함수가 알리지 않음 | 013 |
 | 013_rename_category | `rename_category(type, from, to)` 이름 일괄 변경(security invoker, 바뀐 건수 반환). 그 안에서만 `ledger.skip_log`를 켜서 `log_activity`가 카테고리만 바뀐 줄을 기록하지 않음 | 010 |
 | 012_push_endpoint_hosts | 푸시 주소를 실제 푸시 서비스(FCM·모질라·WNS·애플)로만 제한 `is_push_endpoint`. 앱(`push.js`)·Edge Function도 같은 규칙(`isPushEndpoint`, `_shared/notifyMessage.js`). 앱은 012 없이도 동작 | 007 |
+
+대기 서버: 새 SQL 파일은 대기 서버에도 실행해야 한다(안 하면 `standby-sync.sh`가 없는 테이블·칸을 알리고 멈춤). **알림 예약(009·018·026·028)과 웹훅은 대기 서버에 평소엔 넣지 않는다**(복사된 푸시 구독으로 알림이 두 번 감). 복사는 `session_replication_role=replica`로 트리거를 끄고 한 트랜잭션에서 비우고 채우며, 지난 복사 뒤 대기 서버 `activity_log`에 새 줄이 있거나 `activate` 상태면 멈춘다. 새 테이블은 public이면 자동으로 복사된다. `net.http_post`를 부르는 새 예약·트리거를 만들면 `docs/standby-server.md`의 켜기·끄기 목록에 추가한다.
 
 규칙: 새 파일은 **여러 번 실행해도 안전하게**(`if not exists`, `drop … if exists` 후 생성), 끝에 `notify pgrst, 'reload schema';`, 같은 내용을 `schema.sql` 끝에도 붙인다.
 
