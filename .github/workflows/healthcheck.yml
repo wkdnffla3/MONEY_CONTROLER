@@ -1,0 +1,91 @@
+# 서비스 장애 알림: 한 시간마다 앱 화면(Vercel)과 Supabase(DB·로그인·함수)를 확인 (scripts/healthcheck.sh)
+# - 장애를 처음 감지하면 이슈를 하나 열고(라벨 service-down) 작업을 실패로 끝냄 → GitHub 가 메일로 알림
+# - 장애가 계속되는 동안은 같은 이슈의 본문만 고침(알림 없음) → 한 시간마다 메일이 쌓이지 않음
+# - 복구되면 이슈에 "복구됨"을 남기고 닫음 → 한 번 더 알림
+# - 잠깐 끊긴 것은 넘김: 항목마다 재시도 + 실패하면 2분 뒤 한 번 더 확인
+# 설정: keepalive 와 같은 비밀 값 SUPABASE_URL, SUPABASE_ANON_KEY (이미 있으면 할 일 없음)
+#   앱 주소가 기본값(https://moneyc-nine.vercel.app)과 다르면 Settings → Secrets and variables → Actions → Variables 에 APP_URL
+# 알림 받기: GitHub → Settings → Notifications 에서 Actions(실패한 작업)·이 저장소 Watch(이슈)가 켜져 있는지 확인
+# 확인: Actions 탭 → healthcheck → Run workflow (결과 표는 실행 화면 Summary 에)
+name: healthcheck
+
+on:
+  schedule:
+    - cron: '17 * * * *'   # 매시 17분 (정각은 GitHub 이 붐벼 늦어지기 쉬움, 몇 분~수십 분 늦을 수 있음)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: healthcheck
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 상태 확인
+        id: check
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          bash scripts/healthcheck.sh > result.tsv && code=0 || code=$?
+          if [ "$code" != "0" ]; then
+            echo "첫 확인에서 문제 발견 → 2분 뒤 다시 확인"
+            sleep 120
+            RETRIES=0 bash scripts/healthcheck.sh > result.tsv && code=0 || code=$?
+          fi
+          {
+            echo "| 상태 | 항목 | 설명 |"
+            echo "| --- | --- | --- |"
+            awk -F'\t' '{ s = ($1 == "OK") ? "✅ 정상" : ($1 == "WARN") ? "⚠️ 확인" : "❌ 장애"; print "| " s " | " $2 " | " $3 " |" }' result.tsv
+          } > table.md
+          cat table.md
+          cat table.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" = "0" ]; then echo "failed=false" >> "$GITHUB_OUTPUT"; else echo "failed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: 장애 이슈 열기·고치기·닫기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ steps.check.outputs.failed }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          label=service-down
+          gh label create "$label" --color B60205 --description "healthcheck 가 감지한 서비스 장애" >/dev/null 2>&1 || true
+          open=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+          now=$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')
+          if [ "$FAILED" = "true" ]; then
+            {
+              echo "healthcheck 가 서비스 장애를 감지했어요. 마지막 확인: **$now** (한국 시간), [실행 기록]($RUN_URL)"
+              echo
+              cat table.md
+              echo
+              echo "**할 일**"
+              echo "- Supabase 운영 상태 확인: https://status.supabase.com/ · Vercel: https://www.vercel-status.com/"
+              echo "- 일시정지라면 Supabase 대시보드에서 Resume project"
+              echo "- 오래 걸리면 전환 검토: [장애 대응 방법 비교]($REPO_URL/blob/main/docs/failover-options.md), [대기 서버 안내]($REPO_URL/blob/main/docs/standby-server.md)"
+              echo
+              echo "복구되면 이 이슈는 자동으로 닫혀요. 장애가 계속되는 동안은 이 본문의 확인 시각만 바뀌어요."
+            } > body.md
+            if [ -z "$open" ]; then
+              url=$(gh issue create --title "서비스 장애 감지 ($now)" --label "$label" --body-file body.md)
+              echo "::error::서비스 장애를 감지했어요: $url"
+              exit 1
+            fi
+            gh issue edit "$open" --body-file body.md >/dev/null
+            echo "::warning::장애가 계속되고 있어요 (이슈 #$open, 새 알림은 보내지 않음)"
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "복구됨: $now (한국 시간) 확인에서 모든 항목이 정상이에요. [실행 기록]($RUN_URL)"
+            echo "복구 확인 → 이슈 #$open 닫음"
+          else
+            echo "모두 정상"
+          fi
