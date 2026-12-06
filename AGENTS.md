@@ -108,7 +108,7 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 | 반복 내역 보기 | `RecurringManager`가 `groupByMember`로 "누가" 기준 묶음(나 먼저 → 사람 순 → 공동). 사람 목록이 있고 묶음이 2개 이상일 때만 묶음 이름·개수·매달 합계(`monthlyTotals`: 일시정지·끝난 규칙 제외), 이때 줄마다 이름표는 숨김. 새 규칙의 "누가" 기본값 = 이 기기 사람(meId) |
 | 구독 제안 → 규칙 | `ruleFromSuggestion`: `last`·`start` = 제안의 `lastYm`(마지막 결제 달). 지난달이면 이번 달 결제일에 기록됨 |
 | 반복 다시 시작 | `resumeRule`(lib/recurring): 일시정지 → 다시 시작 때 `last`를 "이번 달 그날이 지났으면 이번 달, 아니면 지난달"로 올려서 멈춘 달을 채우지 않음 |
-| 새 내역 → 매달 반복 | `TxForm`의 "🔁 매달 반복"(새 내역만) → `App.addTx`가 `ruleFromTx`(lib/recurring)로 규칙을 만들고 `last`=그 달, 입력한 내역의 ID는 `recurringTxId(규칙ID, 그 달)` → 같은 달 중복 없음. 지난달 날짜면 자동 등록 효과가 빠진 달을 채움. 할부(inst>1)·규칙 100개(`MAX_RECURRING`)면 꺼짐. 규칙엔 카드·태그 없음 |
+| 내역 → 매달 반복 | `TxForm`의 "🔁 매달 반복". 수정 화면에서도 켜고 끔(`App.editTx`: 켜면 `ruleFromTx`로 이 내역(`srcTx`)을 첫 달로 하는 규칙 추가, 끄면 `ruleOfTx`로 찾은 규칙 삭제, 기록된 내역은 그대로). 새 내역은 → `App.addTx`가 `ruleFromTx`(lib/recurring)로 규칙을 만들고 `last`=그 달, 입력한 내역의 ID는 `recurringTxId(규칙ID, 그 달)` → 같은 달 중복 없음. 지난달 날짜면 자동 등록 효과가 빠진 달을 채움. 할부(inst>1)·규칙 100개(`MAX_RECURRING`)면 꺼짐. 규칙엔 카드·태그 없음 |
 | 리포트 펼쳐 보기 | `yearReport`의 묶음(categories·byMember·byTag·byCard)마다 `items`(큰 금액 순 지출 내역), 전체 지출 `expenses`(큰 순). `ReportPage`의 `ShareList` 줄을 누르면 `ItemList`(10개씩 더 보기), 내역 → `onOpenTx`(수정 화면) |
 | 댓글 쓴 사람 이름 | `author_name`은 클라이언트가 보낸 값이라 믿지 않는다. 화면(`App.commentAuthor`)·앱 안 배너·푸시(push-notify가 `ledger_members.person_id`로 조회) 모두 공유 참여자는 계정에 연결된 사람 이름(없으면 이메일 앞부분/"참여자"), 가계부 주인만 보낸 이름 |
 | 서비스 워커 정리 | `syncAssets`: 새 index.html을 받으면 필요한 빌드 파일을 모두 확보한 뒤에만 나머지 `/assets/` 캐시를 지움(sw.js가 안 바뀌어 재설치되지 않으므로 여기서 정리) |
