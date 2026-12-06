@@ -2,6 +2,8 @@
 
 Supabase 클라우드가 멈추거나, 일시정지되거나, 무료 한도를 넘겼을 때를 대비해 **집 리눅스 컴퓨터에 같은 구성의 Supabase를 하나 더** 두는 방법이에요.
 
+다른 방법(원래 주소로 전환, 앱 안 전환, 자동 전환, 유료 플랜)과의 비교는 [failover-options.md](failover-options.md)에 있어요.
+
 ```
 평소:     가계부 앱(Vercel) ──▶ Supabase 클라우드 ──(몇 시간마다 복사: scripts/standby-sync.sh)──▶ 리눅스 Supabase (대기)
 장애 때:  대기용 가계부 앱(리눅스) ──▶ 리눅스 Supabase
