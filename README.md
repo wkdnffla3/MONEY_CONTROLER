@@ -416,6 +416,21 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 - 실패하면(프로젝트가 이미 멈췄거나 값이 틀림) 빨간색이 되고 GitHub가 메일로 알려줘요. 이미 멈췄다면 Supabase 대시보드에서 **Resume project**.
 - 저장소에 오래(약 60일) 커밋이 없으면 GitHub가 예약 실행을 끌 수 있어요. 그때는 Actions 화면의 안내에 따라 다시 켜요.
 
+## 장애 알림 (GitHub Actions)
+
+`.github/workflows/healthcheck.yml`이 한 시간마다(매시 17분쯤) 앱 화면(Vercel), DB, 로그인, 서버 함수(push-notify·pay-save)가 응답하는지 확인해요(`scripts/healthcheck.sh`). 비밀 값은 위 keepalive와 같은 것을 써서 따로 등록할 것이 없어요.
+
+- **장애를 처음 감지하면** 저장소에 이슈 "서비스 장애 감지"(라벨 `service-down`)를 열고 작업이 빨간색이 돼요 → GitHub가 메일로 알려줘요.
+- **장애가 계속되는 동안**은 같은 이슈의 확인 시각만 바뀌고 새 메일은 가지 않아요.
+- **복구되면** 이슈에 "복구됨"을 남기고 자동으로 닫아요.
+- 잠깐 끊긴 것은 넘겨요(항목마다 재시도, 실패하면 2분 뒤 한 번 더). 그래서 몇 분짜리 장애는 알리지 않을 수 있어요. GitHub 예약 실행은 몇 분~수십 분 늦을 수 있어요.
+- 함수가 배포되지 않았으면(404) 경고로만 표시하고 알리지 않아요.
+- 앱 주소가 `https://moneyc-nine.vercel.app`이 아니면 Settings → Secrets and variables → Actions → **Variables**에 `APP_URL`을 넣어요.
+- 메일이 오게 하려면: GitHub → Settings → Notifications에서 **Actions**(실패한 작업)과 이 저장소의 **Watch**(이슈)가 켜져 있어야 해요.
+- 저장소가 공개라 이슈도 공개돼요. 이슈에는 항목 이름과 응답 코드만 쓰고 주소·키는 쓰지 않아요.
+
+확인: **Actions → healthcheck → Run workflow** → 실행 화면 Summary에 항목별 표가 나와요.
+
 ## 동시에 고칠 때 (017)
 
 두 사람(또는 두 기기)이 같은 내역·장보기 물품·설정을 거의 동시에 고치면, 나중에 저장한 쪽이 먼저 고친 내용을 모르고 덮어쓸 수 있어요. `supabase/017_versions.sql`을 실행하면 서버가 내역·물품·설정 칸마다 버전 번호를 매기고, 앱은 "내가 본 버전"을 함께 보내요.
@@ -459,9 +474,10 @@ Supabase 무료 프로젝트는 7일 동안 DB 활동이 적으면 일시정지�
 
 ### 2026-12-06
 - **추가** 대기 서버(Supabase 장애 대비): 집 리눅스 컴퓨터의 Supabase에 클라우드 데이터를 몇 시간마다 복사하는 `scripts/standby-sync.sh`와 설치·전환·되돌리기 안내 `docs/standby-server.md`. 같은 이메일·비밀번호로 대기용 앱에 로그인할 수 있어요
+- **추가** 장애 알림: GitHub Actions가 한 시간마다 앱 화면·DB·로그인·서버 함수를 확인하고, 장애가 나면 이슈를 열어 메일로 알려 주고 복구되면 닫아요 (`.github/workflows/healthcheck.yml`)
 - **문서** 장애 대응 방법 비교 리포트 `docs/failover-options.md`: 대기 서버·원래 주소 전환·앱 안 전환·자동 전환·유료 플랜 비교와 추천 조합
 - **문서** 개인정보 처리방침: 장애 대비 복사본 보관(최근 14회분)과 Tailscale(대기 서버 접속) 추가, 시행일 2026-12-06
-- **할 일** (대기 서버를 쓸 때만) `docs/standby-server.md` 순서대로 설치. 앞으로 클라우드에서 새 SQL을 실행하면 대기 서버에도 실행
+- **할 일** Actions → healthcheck → Run workflow로 한 번 실행해 표가 모두 정상인지 확인, GitHub 알림 설정에서 Actions·저장소 Watch 켜기. (대기 서버를 쓸 때만) `docs/standby-server.md` 순서대로 설치, 앞으로 클라우드에서 새 SQL을 실행하면 대기 서버에도 실행
 
 ### 2026-12-01
 - **추가** 할 일 시각 알림: 할 일마다 시각을 정하면(정각·10분·30분·1시간·하루 전) 푸시가 와요. 5분마다 확인해서 5분쯤 늦을 수 있어요. 앱을 보고 있으면 화면 위에 떠요

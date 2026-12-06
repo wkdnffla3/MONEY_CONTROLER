@@ -254,3 +254,4 @@ Supabase(PostgREST)는 한 번에 최대 1,000줄만 돌려주고 오류를 내�
 - '공동' 묶음 즐겨찾기(사람 없음·지운 사람)는 공동(null)으로 기록. 장보기 빠른 추가는 같은 이름(normalizeName)의 살 것이 있으면 수량 +1
 - 실시간: Supabase 삭제(DELETE) 이벤트는 기본 키만 실려 `user_id=eq` 필터 구독에 오지 않음 → transactions·shopping_items·tx_comments는 DELETE만 필터 없이 따로 구독하고, 내 가계부에 있는 id일 때만 반영 (가짜 서버 `__rt`도 같은 규칙)
 - `.github/workflows/keepalive.yml`: Supabase 무료 일시정지 방지. 3일마다 anon 키로 `/rest/v1/transactions?select=id&limit=1` 조회(RLS로 빈 결과, 200이면 성공). Secrets `SUPABASE_URL`·`SUPABASE_ANON_KEY`. service_role 키 금지
+- `.github/workflows/healthcheck.yml` + `scripts/healthcheck.sh`: 매시 앱 `/`(`id="root"`)·REST(200 또는 42501)·`/auth/v1/health`·함수 GET(405/401 정상, 404는 경고) 확인. 처음 실패하면 `service-down` 라벨 이슈를 열고 작업 실패(메일), 계속되면 본문만 고침(알림 없음), 복구되면 닫음. 공개 저장소라 출력·이슈에 주소·키를 쓰지 않는다. 새 Edge Function을 추가하면 `healthcheck.sh`의 함수 목록에도 넣는다
