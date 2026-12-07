@@ -1,0 +1,5 @@
+plugins {
+    // Java 21 이 없으면 Gradle 이 Adoptium 에서 받아 씀 (이 컴퓨터엔 17만 있음)
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+rootProject.name = 'ledger-server'

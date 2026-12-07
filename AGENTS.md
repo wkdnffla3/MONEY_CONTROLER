@@ -23,6 +23,7 @@ npm run test:edge    # push-notify·pay-save Edge Function (가짜 web-push·DB)
 npm run test:e2e     # 브라우저 테스트 (가짜 Supabase + Playwright 크로미움, 처음 한 번 npm run test:e2e:setup)
 npm run test:sql     # SQL·RLS 테스트 (로컬 Postgres 16 + psql 필요)
 npm run test:all     # 위 전부
+cd server; ./gradlew test   # 스프링 서버 시제품 (0단계 시험, Java 21은 Gradle이 받음, Docker 없으면 내장 Postgres). -Pe2e 면 브라우저 테스트 하나를 스프링 상대로
 node scripts/gen-vapid.mjs   # 웹 푸시 VAPID 키 한 쌍 + 웹훅 비밀 값 예시 출력
 ```
 
@@ -53,6 +54,8 @@ supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 �
 supabase/functions/_shared/payText.js     결제 문자 읽기 — src/lib/payText.js 가 다시 내보냄 (앱·pay-save 공용). 기본 카테고리는 _shared/defaultCategories.js
 supabase/functions/_shared/notifyMessage.js  알림·리포트 문구 — 앱과 함수가 같은 파일을 import
 supabase/functions/_shared/alerts.js  예산 초과·카드 결제일 계산과 문구 + 카드 청구 기본 계산(src/lib/cards.js가 다시 내보냄) — 앱과 함수 공용
+server/                   스프링 부트 서버 시제품 (0단계 시험, 운영과 연결 안 됨). 안내: server/README.md, 결과: docs/spring-boot-migration-plan.md 5장
+src/lib/backend.js        스프링 어댑터 시제품 (supabase 와 같은 모양, 내역 읽기만 스프링으로). 아직 앱에서 import 하지 않음
 android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 알림 읽기). 안내: docs/android-app.md
 scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/standby-server.md
 ```
@@ -219,7 +222,7 @@ Supabase(PostgREST)는 한 번에 최대 1,000줄만 돌려주고 오류를 내�
 
 정산하기, 장보기 리마인더, 연말정산 도우미, CSV 가져오기, 앱 잠금(PIN), 실제 Supabase 통합 점검.
 
-백엔드를 스프링 부트로 옮기는 계획(초안, 아직 시작 전): `docs/spring-boot-migration-plan.md`.
+백엔드를 스프링 부트로 옮기는 계획(초안, 0단계 시험 완료·1단계 전): `docs/spring-boot-migration-plan.md`.
 
 안드로이드: 자동 저장의 "저장했어요" 알림을 앱 아이콘 숫자에 세지 않고 하루쯤 뒤 저절로 사라지게 하기 (제안만 함, 사용자가 아직 요청하지 않음).
 

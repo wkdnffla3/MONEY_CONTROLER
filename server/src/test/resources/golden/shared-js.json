@@ -1,0 +1,977 @@
+{
+ "note": "node server/src/test/js/make-golden.mjs 로 만듦 — 직접 고치지 마세요",
+ "tz": "Asia/Seoul",
+ "cases": [
+  {
+   "fn": "payTxId",
+   "input": "[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)11/27 14:23 스타벅스 누적123,456원",
+   "expected": "pay-18rbniy1i3tt6r"
+  },
+  {
+   "fn": "payTxId",
+   "input": "[Web발신]\n삼성1234승인 홍*동\n8,500원 일시불\n11/26 12:05 김밥천국 강남점\n누적1,234,000원",
+   "expected": "pay-92hsk58lcl9t"
+  },
+  {
+   "fn": "payTxId",
+   "input": "KB국민카드1234승인\n홍*동님\n450,000원 03개월\n11/27 09:10\n쿠팡\n누적1,000,000원",
+   "expected": "pay-1efemfjax3vey"
+  },
+  {
+   "fn": "payTxId",
+   "input": "현대카드 M 승인\n홍*동\n33,000원 일시불\n2026.11.25 19:40 배달의민족\n누적 210,000원",
+   "expected": "pay-x5419z66p6we"
+  },
+  {
+   "fn": "payTxId",
+   "input": "결제 완료\n스마일카페\n4,800원",
+   "expected": "pay-pby32d144xav7"
+  },
+  {
+   "fn": "payTxId",
+   "input": "신한카드(1234)승인취소 홍*동 12,000원 11/27 14:23 스타벅스",
+   "expected": "pay-t4xgxzrb1uae"
+  },
+  {
+   "fn": "payTxId",
+   "input": "오늘 날씨가 좋네요",
+   "expected": "pay-1bvxdaw19qryvr"
+  },
+  {
+   "fn": "payTxId",
+   "input": "삼성 승인 10,000원 12/31 23:50 편의점",
+   "expected": "pay-b5vyiy1i4dtw9"
+  },
+  {
+   "fn": "payTxId",
+   "input": "삼성 승인 10,000원 02/30 10:00 편의점",
+   "expected": "pay-41qqrhw1gbpc"
+  },
+  {
+   "fn": "payTxId",
+   "input": "[신한카드] 승인 45,000원 3개월 11/27 14:23 스타벅스",
+   "expected": "pay-16n2lv910zmb5y"
+  },
+  {
+   "fn": "payTxId",
+   "input": "롯데카드 승인 1,250원 11월 28일 GS25 잔액 50,000원",
+   "expected": "pay-1e0n18wqo7vtt"
+  },
+  {
+   "fn": "payTxId",
+   "input": "[국외발신]\nNH농협카드 승인 99,999,999원 11/28 08:00 Amazon.com",
+   "expected": "pay-fd8cjd6m9dr2"
+  },
+  {
+   "fn": "payTxId",
+   "input": "하나카드 결제 취소 5,000원 11/20",
+   "expected": "pay-zxsodzy4qk9g"
+  },
+  {
+   "fn": "payTxId",
+   "input": "토스뱅크 체크 3,300원 11/28 07:59 CU 역삼점",
+   "expected": "pay-1ymxqfx14ulrji"
+  },
+  {
+   "fn": "payTxId",
+   "input": "카카오페이 결제 알림\n이디야커피\n2,500원",
+   "expected": "pay-15djccu3fvp0p"
+  },
+  {
+   "fn": "payTxId",
+   "input": "",
+   "expected": "pay-ztntfpp76ayu"
+  },
+  {
+   "fn": "payTxId",
+   "input": " ",
+   "expected": "pay-ztntfpp76ayu"
+  },
+  {
+   "fn": "payTxId",
+   "input": "\n\n",
+   "expected": "pay-ztntfpp76ayu"
+  },
+  {
+   "fn": "payTxId",
+   "input": "a",
+   "expected": "pay-1r9wi7gi94nkx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "A",
+   "expected": "pay-1ie980c1jd5kck"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가",
+   "expected": "pay-17sisf1ydb5mu"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가 나",
+   "expected": "pay-hpultb1c6iubx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가  나",
+   "expected": "pay-hpultb1c6iubx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가\n나",
+   "expected": "pay-hpultb1c6iubx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가\t나",
+   "expected": "pay-hpultb1c6iubx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "  앞뒤 공백  ",
+   "expected": "pay-j5l23f4g6urk"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가 나",
+   "expected": "pay-hpultb1c6iubx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가　나",
+   "expected": "pay-hpultb1c6iubx"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가​나",
+   "expected": "pay-37h4ocla8ake"
+  },
+  {
+   "fn": "payTxId",
+   "input": "😀 이모지 결제 1,000원",
+   "expected": "pay-13af2t9149mhcu"
+  },
+  {
+   "fn": "payTxId",
+   "input": "𠀀𠀁 확장 한자",
+   "expected": "pay-mnj44g1gfqh7"
+  },
+  {
+   "fn": "payTxId",
+   "input": "é (조합 전)",
+   "expected": "pay-nmn53ig7ebqn"
+  },
+  {
+   "fn": "payTxId",
+   "input": "é (조합)",
+   "expected": "pay-r93p4r1nb7u9p"
+  },
+  {
+   "fn": "payTxId",
+   "input": "ㄱㄴㄷ 자모",
+   "expected": "pay-hp32snltbgg3"
+  },
+  {
+   "fn": "payTxId",
+   "input": "1234567890",
+   "expected": "pay-qx94jo1981ubs"
+  },
+  {
+   "fn": "payTxId",
+   "input": "0",
+   "expected": "pay-epw9f31cg1ra0"
+  },
+  {
+   "fn": "payTxId",
+   "input": "-1",
+   "expected": "pay-5rrw2z12j195k"
+  },
+  {
+   "fn": "payTxId",
+   "input": "null",
+   "expected": "pay-x0xxgkj7rcz"
+  },
+  {
+   "fn": "payTxId",
+   "input": "undefined",
+   "expected": "pay-17429mr12ykp2w"
+  },
+  {
+   "fn": "payTxId",
+   "input": "\n 글자 그대로",
+   "expected": "pay-xpok296d5h96"
+  },
+  {
+   "fn": "payTxId",
+   "input": "\"따옴표\"",
+   "expected": "pay-1mozby71yhk9ja"
+  },
+  {
+   "fn": "payTxId",
+   "input": "'작은따옴표'",
+   "expected": "pay-unkl2ezytc5x"
+  },
+  {
+   "fn": "payTxId",
+   "input": "<script>alert(1)</script>",
+   "expected": "pay-1u3araasjvq1m"
+  },
+  {
+   "fn": "payTxId",
+   "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "expected": "pay-d8k70fswhugm"
+  },
+  {
+   "fn": "payTxId",
+   "input": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "expected": "pay-o5t12t184g8rj"
+  },
+  {
+   "fn": "payTxId",
+   "input": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+   "expected": "pay-1u2wc3p5gk6ks"
+  },
+  {
+   "fn": "payTxId",
+   "input": "가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 가나다 ",
+   "expected": "pay-1ceqdon10upg73"
+  },
+  {
+   "fn": "payTxId",
+   "input": null,
+   "expected": "pay-ztntfpp76ayu"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-total-80",
+   "expected": "budget-2026-12-total-80"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-total-100",
+   "expected": "budget-2026-12-total-100"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-cat:식비-80",
+   "expected": "budget-2026-12-cat-80-0v2pi9g"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-cat:교통-80",
+   "expected": "budget-2026-12-cat-80-1r3a032"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-cat:Food-100",
+   "expected": "budget-2026-12-catFood-1-1sjoefi"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "card-c1-2026-12",
+   "expected": "card-c1-2026-12"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "card-abcdefghijklmnopqrstuvwxyz-2026-12",
+   "expected": "card-abcdefghijklmnopqrs-11i2sze"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "todo-2026-12-07",
+   "expected": "todo-2026-12-07"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "at:t1-2026-12-07T09:00",
+   "expected": "att1-2026-12-07T0900-0fb6wyv"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "weekly-2026-11-30",
+   "expected": "weekly-2026-11-30"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "monthly-2026-11",
+   "expected": "monthly-2026-11"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "tx-pay-abc123",
+   "expected": "tx-pay-abc123"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "comment-xyz",
+   "expected": "comment-xyz"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "board-p1",
+   "expected": "board-p1"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "",
+   "expected": "note"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "note",
+   "expected": "note"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "a",
+   "expected": "a"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "A_B-c",
+   "expected": "A_B-c"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaa-1x792bw"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaa-02scd7d"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "한글만",
+   "expected": "-1eeya2f"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "식비",
+   "expected": "-12lmr8k"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "😀",
+   "expected": "-1kdnhdk"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "space here",
+   "expected": "spacehere-1nkiji1"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "slash/and:colon",
+   "expected": "slashandcolon-0wkopcd"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-",
+   "expected": "x-x-x-x-x-x-x-x-x-x-x-x--1atrvf9"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-cat:가가가가가가가가가가가가가가가가가가가가-100",
+   "expected": "budget-2026-12-cat-100-1svfzz6"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "todoAssign-t123-m1",
+   "expected": "todoAssign-t123-m1"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "shop-i1",
+   "expected": "shop-i1"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "purchase-p9",
+   "expected": "purchase-p9"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "cardDue-2026-12-09",
+   "expected": "cardDue-2026-12-09"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "todo-at-2026-12-07-0930-t9",
+   "expected": "todo-at-2026-12-07-0930-t9"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "é",
+   "expected": "-0tz86ys"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "é",
+   "expected": "e-153bho3"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "𠀀",
+   "expected": "-1et9y19"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "tab\there",
+   "expected": "tabhere-18m1kih"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "line\nbreak",
+   "expected": "linebreak-08q8asq"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
+   "expected": "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456",
+   "expected": "ABCDEFGHIJKLMNOPQRSTUVWX-12amx49"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "----",
+   "expected": "----"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "____",
+   "expected": "____"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "-_-",
+   "expected": "-_-"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "0",
+   "expected": "0"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "1234567890123456789012345678901234567890",
+   "expected": "123456789012345678901234-0ghy15h"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "MiXeD-CaSe_99",
+   "expected": "MiXeD-CaSe_99"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "%20",
+   "expected": "20-1sm91xu"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "..",
+   "expected": "-19ggirx"
+  },
+  {
+   "fn": "pushTopic",
+   "input": "budget-2026-12-cat:식비·외식-80",
+   "expected": "budget-2026-12-cat-80-0uodxi4"
+  },
+  {
+   "fn": "pushTopic",
+   "input": null,
+   "expected": "note"
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)11/27 14:23 스타벅스 누적123,456원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 12000,
+    "date": "2026-11-27",
+    "inst": 1,
+    "merchant": "스타벅스",
+    "cardHint": "신한",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[Web발신]\n삼성1234승인 홍*동\n8,500원 일시불\n11/26 12:05 김밥천국 강남점\n누적1,234,000원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 8500,
+    "date": "2026-11-26",
+    "inst": 1,
+    "merchant": "김밥천국 강남점",
+    "cardHint": "삼성",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "KB국민카드1234승인\n홍*동님\n450,000원 03개월\n11/27 09:10\n쿠팡\n누적1,000,000원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 450000,
+    "date": "2026-11-27",
+    "inst": 3,
+    "merchant": "쿠팡",
+    "cardHint": "KB국민",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "현대카드 M 승인\n홍*동\n33,000원 일시불\n2026.11.25 19:40 배달의민족\n누적 210,000원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 33000,
+    "date": "2026-11-25",
+    "inst": 1,
+    "merchant": "배달의민족",
+    "cardHint": "현대",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "결제 완료\n스마일카페\n4,800원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 4800,
+    "date": null,
+    "inst": 1,
+    "merchant": "스마일카페",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "신한카드(1234)승인취소 홍*동 12,000원 11/27 14:23 스타벅스",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 12000,
+    "date": "2026-11-27",
+    "inst": 1,
+    "merchant": "스타벅스",
+    "cardHint": "신한",
+    "cancel": true
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "오늘 날씨가 좋네요",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": false,
+    "amount": 0,
+    "date": null,
+    "inst": 1,
+    "merchant": "오늘 날씨가 좋네요",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "삼성 승인 10,000원 12/31 23:50 편의점",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 10000,
+    "date": "2025-12-31",
+    "inst": 1,
+    "merchant": "편의점",
+    "cardHint": "삼성",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "삼성 승인 10,000원 02/30 10:00 편의점",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 10000,
+    "date": null,
+    "inst": 1,
+    "merchant": "편의점",
+    "cardHint": "삼성",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[신한카드] 승인 45,000원 3개월 11/27 14:23 스타벅스",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 45000,
+    "date": "2026-11-27",
+    "inst": 3,
+    "merchant": "스타벅스",
+    "cardHint": "신한",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "롯데카드 승인 1,250원 11월 28일 GS25 잔액 50,000원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 1250,
+    "date": "2026-11-28",
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "롯데",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[국외발신]\nNH농협카드 승인 99,999,999원 11/28 08:00 Amazon.com",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 99999999,
+    "date": "2026-11-28",
+    "inst": 1,
+    "merchant": "Amazon.com",
+    "cardHint": "NH농협",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "하나카드 결제 취소 5,000원 11/20",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 5000,
+    "date": "2026-11-20",
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "하나",
+    "cancel": true
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "토스뱅크 체크 3,300원 11/28 07:59 CU 역삼점",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 3300,
+    "date": "2026-11-28",
+    "inst": 1,
+    "merchant": "CU 역삼점",
+    "cardHint": "토스뱅크",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "카카오페이 결제 알림\n이디야커피\n2,500원",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": true,
+    "amount": 2500,
+    "date": null,
+    "inst": 1,
+    "merchant": "이디야커피",
+    "cardHint": "카카오페이",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": null,
+   "today": "2026-11-28",
+   "expected": {
+    "ok": false,
+    "amount": 0,
+    "date": null,
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "",
+   "today": "2026-11-28",
+   "expected": {
+    "ok": false,
+    "amount": 0,
+    "date": null,
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)11/27 14:23 스타벅스 누적123,456원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 12000,
+    "date": "2026-11-27",
+    "inst": 1,
+    "merchant": "스타벅스",
+    "cardHint": "신한",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[Web발신]\n삼성1234승인 홍*동\n8,500원 일시불\n11/26 12:05 김밥천국 강남점\n누적1,234,000원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 8500,
+    "date": "2026-11-26",
+    "inst": 1,
+    "merchant": "김밥천국 강남점",
+    "cardHint": "삼성",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "KB국민카드1234승인\n홍*동님\n450,000원 03개월\n11/27 09:10\n쿠팡\n누적1,000,000원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 450000,
+    "date": "2026-11-27",
+    "inst": 3,
+    "merchant": "쿠팡",
+    "cardHint": "KB국민",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "현대카드 M 승인\n홍*동\n33,000원 일시불\n2026.11.25 19:40 배달의민족\n누적 210,000원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 33000,
+    "date": "2026-11-25",
+    "inst": 1,
+    "merchant": "배달의민족",
+    "cardHint": "현대",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "결제 완료\n스마일카페\n4,800원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 4800,
+    "date": null,
+    "inst": 1,
+    "merchant": "스마일카페",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "신한카드(1234)승인취소 홍*동 12,000원 11/27 14:23 스타벅스",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 12000,
+    "date": "2026-11-27",
+    "inst": 1,
+    "merchant": "스타벅스",
+    "cardHint": "신한",
+    "cancel": true
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "오늘 날씨가 좋네요",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": false,
+    "amount": 0,
+    "date": null,
+    "inst": 1,
+    "merchant": "오늘 날씨가 좋네요",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "삼성 승인 10,000원 12/31 23:50 편의점",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 10000,
+    "date": "2026-12-31",
+    "inst": 1,
+    "merchant": "편의점",
+    "cardHint": "삼성",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "삼성 승인 10,000원 02/30 10:00 편의점",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 10000,
+    "date": null,
+    "inst": 1,
+    "merchant": "편의점",
+    "cardHint": "삼성",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[신한카드] 승인 45,000원 3개월 11/27 14:23 스타벅스",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 45000,
+    "date": "2026-11-27",
+    "inst": 3,
+    "merchant": "스타벅스",
+    "cardHint": "신한",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "롯데카드 승인 1,250원 11월 28일 GS25 잔액 50,000원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 1250,
+    "date": "2026-11-28",
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "롯데",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "[국외발신]\nNH농협카드 승인 99,999,999원 11/28 08:00 Amazon.com",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 99999999,
+    "date": "2026-11-28",
+    "inst": 1,
+    "merchant": "Amazon.com",
+    "cardHint": "NH농협",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "하나카드 결제 취소 5,000원 11/20",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 5000,
+    "date": "2026-11-20",
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "하나",
+    "cancel": true
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "토스뱅크 체크 3,300원 11/28 07:59 CU 역삼점",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 3300,
+    "date": "2026-11-28",
+    "inst": 1,
+    "merchant": "CU 역삼점",
+    "cardHint": "토스뱅크",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "카카오페이 결제 알림\n이디야커피\n2,500원",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": true,
+    "amount": 2500,
+    "date": null,
+    "inst": 1,
+    "merchant": "이디야커피",
+    "cardHint": "카카오페이",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": null,
+   "today": "2027-01-02",
+   "expected": {
+    "ok": false,
+    "amount": 0,
+    "date": null,
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "",
+    "cancel": false
+   }
+  },
+  {
+   "fn": "parsePayText",
+   "input": "",
+   "today": "2027-01-02",
+   "expected": {
+    "ok": false,
+    "amount": 0,
+    "date": null,
+    "inst": 1,
+    "merchant": "",
+    "cardHint": "",
+    "cancel": false
+   }
+  }
+ ]
+}

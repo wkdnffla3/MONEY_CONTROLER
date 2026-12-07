@@ -23,12 +23,12 @@ function serve(dir) {
 }
 
 /** 테스트 파일마다 한 번: 서버 + 브라우저. 반환 객체의 url·browser 는 before 이후에 채워짐 */
-export function setup() {
+export function setup(dir = OUT) {
   const env = { url: '', browser: null };
   let srv;
   before(async () => {
-    if (!fs.existsSync(path.join(OUT, 'index.html'))) throw new Error('먼저 빌드하세요: node tests/e2e/build.mjs (npm run test:e2e 는 자동)');
-    srv = await serve(OUT);
+    if (!fs.existsSync(path.join(dir, 'index.html'))) throw new Error('먼저 빌드하세요: node tests/e2e/build.mjs (npm run test:e2e 는 자동)');
+    srv = await serve(dir);
     env.url = `http://localhost:${srv.address().port}/`;
     // 한글 파일 이름(백업·CSV)이 'download' 로 바뀌지 않게 UTF-8 로캘로 실행 (CI 기본값이 비어 있을 수 있음)
     env.browser = await chromium.launch({ env: { ...process.env, LANG: process.env.LANG || 'C.UTF-8' } });

@@ -11,7 +11,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 export const OUT = path.join(root, 'tests/.build/e2e');
 
-export async function buildApp() {
+// out·supabaseModule: 스프링 어댑터 시험(tests/e2e-spring)이 다른 폴더·클라이언트로 묶을 때
+export async function buildApp({ out = OUT, supabaseModule = path.join(here, 'fake-supabase.js') } = {}) {
+  const OUT = out; // eslint-disable-line no-shadow
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.cpSync(path.join(root, 'public'), OUT, { recursive: true });
   const { publicKey } = generateVapidKeys(); // 테스트용 임시 키 (어디에도 저장 안 함)
@@ -28,7 +30,7 @@ export async function buildApp() {
     },
     logLevel: 'warning',
     plugins: [{ name: 'fake-supabase', setup(b) {
-      b.onResolve({ filter: /^@supabase\/supabase-js$/ }, () => ({ path: path.join(here, 'fake-supabase.js') }));
+      b.onResolve({ filter: /^@supabase\/supabase-js$/ }, () => ({ path: supabaseModule }));
     } }],
   });
   let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

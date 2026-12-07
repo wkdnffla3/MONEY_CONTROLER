@@ -1,7 +1,7 @@
 # 스프링 부트 이전 계획 (초안)
 
 > 2026-12-07 작성. 에이전트 3개가 지금 코드(화면, DB, 서버 함수·안드로이드·테스트·배포)를 나눠 조사하고, 설계 에이전트가 그 결과로 세운 계획을 정리했어요.
-> **아직 아무것도 바꾸지 않았어요.** "확인 필요"라고 적힌 곳은 0단계(시험)에서 실제로 확인해야 해요.
+> 운영 앱은 아직 아무것도 바꾸지 않았어요. 0단계 시험 결과는 5장 아래에 있어요(2026-12-07, `server/` 시제품). "확인 필요"라고 적힌 곳 중 진짜 Supabase가 필요한 것은 아직 남아 있어요.
 
 ## 한 줄 요약
 
@@ -157,6 +157,72 @@ set local role authenticated;
 4. **GraalJS**: `payText.js`, `notifyMessage.js`를 불러 `payTxId`·`pushTopic` 50개가 Node와 같은지.
 5. **어댑터**: 내역 불러오기(칸 묶음 대체, 1,000줄씩)만 만들어 기존 브라우저 테스트 하나가 스프링 상대로 통과.
 6. **LISTEN/NOTIFY**: Supabase 풀러를 거쳐 알림을 받을 수 있는지 (무료 플랜 직접 연결은 IPv6만이라 확인 필요).
+
+### 0단계 시험 결과 (2026-12-07, 브랜치 `spring-boot-poc`, 폴더 `server/`)
+
+**한 줄 결론: 로컬에서 시험한 4가지는 모두 통과. 계속 진행해도 된다고 봐요.** 남은 건 "진짜 Supabase에서도 되는지"(2·3번, 6번의 풀러 부분)이고, 이건 시험용 복사본을 정한 뒤에 해야 해요.
+
+| # | 항목 | 결과 | 근거 (자동 테스트) |
+|---|---|---|---|
+| 1 | 스프링을 거쳐도 RLS가 지켜지는지 | **통과** (DB는 우회, 아래 참고) | `RlsIsolationTest` 8개 + `TransactionsApiTest` 6개 |
+| 2 | 진짜 Supabase에서도 되는지 | **아직 안 함** (필요한 것만 정리) | — |
+| 3 | 비밀번호 옮기기 | **아직 안 함** (필요한 것만 정리) | — |
+| 4 | GraalJS 골든 테스트 | **통과** | `SharedJsGoldenTest` — 133개가 Node와 똑같음 |
+| 5 | 어댑터 + 기존 브라우저 테스트 | **통과** | `SpringE2ETest`(`-Pe2e`) + `tests/unit/backend.test.mjs` 4개 |
+| 6 | LISTEN/NOTIFY | **통과** (테스트 DB에서. Supabase 풀러는 아직) | `ListenNotifyTest` 2개 |
+
+**1. RLS — 통과**
+- 풀 크기 1(연결 하나를 모두가 돌려 씀)로 A·B를 50번 번갈아 물어도 B는 A의 줄을 한 번도 못 봤어요. HTTP(`GET /api/transactions`)로도 20번 번갈아 확인했어요.
+- 요청이 끝난 뒤 같은 연결에 사용자 ID와 역할이 남지 않는 것, 요청 중 오류가 나도 다음 요청에 안 남는 것도 확인했어요(`set_config(..., true)` + `SET LOCAL` 덕분).
+- 공유 가계부 참여자(C)는 주인(A)의 가계부를 봐요 → `current_ledger()`가 스프링을 거쳐도 그대로 동작.
+- B가 A의 가계부에 쓰려 하면 42501, A의 줄을 고치려 하면 0줄.
+- **주인 계정 막기**: 슈퍼유저·BYPASSRLS·테이블 주인·INHERIT 계정으로 접속하면 **서버가 아예 뜨지 않아요**(`DbRoleGuard`). 테스트로 주인 계정은 RLS를 무시하고 8줄을 모두 본다는 것도 확인해 둬서, 왜 막아야 하는지 남겨 뒀어요.
+- 접속 계정 `ledger_api`는 `NOINHERIT`라서 `RlsJdbc`를 거치지 않은 쿼리는 권한 오류로 실패해요(계획의 "역할을 설정하지 않은 요청이 있으면 실패").
+- **우회한 것**: 이 PC에는 Docker가 없어서 Testcontainers를 쓸 수 없었어요. 그래서 테스트 DB를 "Docker가 있으면 Testcontainers(`postgres:16-alpine`), 없으면 내장 Postgres 16(zonky)"으로 만들었어요. 같은 SQL 파일을 올리므로 결과는 같아야 하지만, **Testcontainers 쪽은 이 PC에서 실행해 보지 못했어요**(GitHub Actions에 서버 작업을 추가하면 거기서 Docker로 확인됨 — 1단계 할 일).
+- Java 21은 설치하지 않고 Gradle이 받아 쓰게 했어요(foojay). Gradle을 실행하는 건 지금 있는 Java 17.
+
+**2. 진짜 Supabase — 이번엔 정리만**
+필요한 것:
+- 시험용 Supabase 프로젝트(운영 아님) 하나 + 데이터 몇 줄, 테스트 계정 2개(공유 가계부 하나).
+- 그 프로젝트에 `ledger_api` 계정 만들기: `create role ledger_api login noinherit password …; grant authenticated to ledger_api;` (Supabase의 `postgres` 계정이 역할을 만들 수 있는지 확인).
+- 연결 방법 선택: 무료 플랜 직접 연결(`db.<id>.supabase.co:5432`)은 IPv6만 → 집 인터넷이 IPv6가 아니면 **세션 풀러(5432)** 를 써야 해요. **트랜잭션 풀러(6543)** 는 문장 사이에 연결이 바뀔 수 있지만, 우리는 모든 설정을 한 트랜잭션 안에서만 하므로 동작할 것으로 봐요 — 이걸 확인하는 게 핵심. 풀러 사용자 이름 형식은 `ledger_api.<프로젝트ID>`.
+- Supabase 로그인 토큰 확인: 프로젝트의 JWT 비밀 값(또는 새 비대칭 키의 JWKS 주소). 비밀 값은 환경 변수로만.
+- `RlsJdbc`는 `request.jwt.claim.sub`와 `request.jwt.claims`를 **둘 다** 설정해 두었어요(Supabase 버전에 따라 `auth.uid()`가 읽는 곳이 달라서). 진짜 Supabase의 `auth.uid()` 정의로 확인 필요.
+
+**3. 비밀번호 옮기기 — 이번엔 정리만**
+필요한 것: 시험 프로젝트의 SQL Editor에서 `select id, left(encrypted_password, 7) from auth.users` 로 해시 앞부분(`$2a$10$` 같은 bcrypt 형식인지)만 보고, 시험 계정 하나의 해시로 자바 `BCryptPasswordEncoder.matches`가 맞는지 확인. 해시 전체는 대화·파일에 남기지 않아요.
+
+**4. GraalJS — 통과**
+- `node server/src/test/js/make-golden.mjs`가 `payTxId` 48개, `pushTopic` 51개, `parsePayText` 34개(날짜 2개 × 결제 문자 17개) = **133개**의 입력→결과를 JSON으로 만들고, JUnit이 GraalJS로 같은 파일을 실행해 비교해요. 모두 같았어요.
+- 입력에 일부러 넣은 까다로운 것: 줄바꿈 없는 공백(NBSP)·전각 공백·폭 없는 공백, 이모지·확장 한자(서로게이트 쌍), 조합 문자, 2,000자 경계, null, 32·33자 태그, 한글만 있는 태그.
+- 골든 값을 일부러 하나 틀리게 바꾸면 테스트가 실패하는 것도 확인했어요.
+- JS에는 파일·자바·네트워크 권한을 주지 않았어요. 일반 JDK에선 GraalJS가 인터프리터로만 돌아 느리지만(경고는 꺼 둠), 결제 문자 하나 처리엔 충분해요. 속도가 필요하면 GraalVM JDK로 바꾸면 돼요.
+- 주의: 같은 Context를 여러 스레드가 동시에 못 써서 시험판은 `synchronized`. 운영에선 스레드별 Context나 풀로.
+
+**5. 어댑터 — 통과**
+- `src/lib/backend.js`: supabase 클라이언트와 같은 모양. `from('transactions').select(..).order('id').range(a, b)` 모양만 스프링으로 보내고, **나머지(쓰기, eq, 다른 테이블, 로그인, rpc, 실시간)는 원래 Supabase로** 보내요. 2단계의 실제 모양(읽기만 스프링)과 같아요. 아직 앱에서 불러 쓰지 않아서 배포 결과에는 들어가지 않아요(빌드로 확인).
+- 오류는 supabase-js와 같은 `{ code, message }` → 없는 칸이면 스프링이 42703을 돌려줘서 **칸 묶음 대체가 그대로 동작**, 연결 실패는 `Failed to fetch`(다시 보낼 오류).
+- 기존 브라우저 테스트 `large`(내역 1,205건)를 스프링 상대로 바꾼 `tests/e2e-spring/large.spring.test.mjs`가 통과: 가짜 Supabase엔 내역 0건, 스프링 DB엔 A 1,205건 + 다른 가계부 B 7건 → 화면 캐시·백업 화면 모두 정확히 1,205건, 두 번째 1,000줄 요청(`offset=1000`)도 확인. 풀 크기 1.
+- 바꾼 점 하나: 진짜 HTTP라 가짜 서버(40ms)보다 늦어서, 캐시가 생길 때까지 기다리는 줄을 넣었어요(첫 시도는 기다리지 않아 실패했음).
+- 사용자 확인은 **시험용**(`Bearer poc:<UUID>`, 설정으로만 켜짐, 기본 꺼짐)이에요. 진짜 JWT 확인은 2단계.
+
+**6. LISTEN/NOTIFY — 테스트 DB에서 통과**
+- 시험용 트리거(`server/src/test/resources/sql/notify-poc.sql`, 아직 schema.sql엔 안 넣음)가 바뀐 줄의 `{table, op, id, ledger}`만 알리고, `PgChangeListener`가 전용 연결 하나로 받아 **그 가계부 구독자에게만** 넘겨요.
+- 확인: A의 저장·삭제는 A 구독자만 받음(B는 0개, 지운 줄도 가계부 ID가 실려서 다른 가계부에 안 감), 되돌린(롤백) 저장은 알림 없음.
+- 리스너도 테이블 주인이 아닌 `ledger_api`로 접속(LISTEN은 권한 필요 없음).
+- **남은 확인**: Supabase에서는 트랜잭션 풀러(6543)로는 LISTEN이 안 돼요(연결이 계속 바뀜). 직접 연결(IPv6) 또는 세션 풀러(5432)로 받을 수 있는지 시험 복사본에서 확인해야 해요. 안 되면 7단계(내 Postgres)까지 실시간은 Supabase 실시간을 그대로 쓰는 방법이 있어요(어댑터가 채널만 Supabase로 보내면 됨).
+
+**서버 위치**: 이번 시험으로는 정하지 않았어요(계획대로 VPS 추천 유지). 2번 시험을 할 때 IPv6가 되는 곳인지가 기준 하나가 돼요.
+
+**main에 새로 들어온 장애 대응 자료와의 관계** (`docs/failover-options.md`, `docs/standby-server.md`):
+- 대기 서버 복사 스크립트가 이미 **세션 풀러(IPv4, 5432)** 로 클라우드 DB에 접속하고, 계정 ID·비밀번호 해시를 옮겨 **같은 비밀번호로 로그인**되게 해요. → 2번(풀러 접속)·3번(해시 형식이 Supabase 사이에서 그대로 쓰임)에 좋은 근거예요. 남은 건 자바 `BCryptPasswordEncoder`로 맞는지와 트랜잭션 풀러(6543)뿐.
+- 집 리눅스의 셀프호스팅 Supabase는 2번 시험(진짜 Supabase 구성 위에서 `set local role`·`auth.uid()`)에 쓸 수 있는 후보예요. 다만 대기 서버에 입력하면 복사가 멈추므로, **대기 서버 자체가 아니라 같은 방식으로 만든 별도 시험용 복사본**에서 해야 해요.
+- 장애 대응 추천(대기 서버 A + 주소 전환 B)은 스프링 서버가 생기면 다시 봐야 해요: 스프링도 대기 서버를 하나 더 두거나, 7단계 뒤엔 "내 Postgres 백업 → 대기 서버"로 바뀌어요. 집 컴퓨터는 계획대로 시험 서버로만 쓰고 운영 스프링은 VPS를 추천하는 판단은 그대로예요.
+
+**다음에 할 것** (1단계로 넘어가기 전):
+1. 시험용 Supabase 프로젝트를 정하고 2·3번과 6번의 풀러 부분 확인.
+2. GitHub Actions에 서버 작업(`cd server && ./gradlew test`) 추가 → Testcontainers 경로 확인.
+3. 그다음 1단계(Flyway, SQL 테스트를 JUnit으로, 오류 코드 변환 확장).
 
 ---
 

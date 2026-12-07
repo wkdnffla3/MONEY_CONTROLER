@@ -1,0 +1,52 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.5.6'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'ledger'
+version = '0.0.1-poc'
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+repositories { mavenCentral() }
+
+ext {
+    graalVersion = '24.2.1'
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.postgresql:postgresql' // LISTEN/NOTIFY 에 PGConnection 이 필요
+
+    // 0단계 시험 2: 브라우저·Edge Function 과 같은 JS 파일(_shared/*.js)을 자바 안에서 실행
+    implementation "org.graalvm.polyglot:polyglot:${graalVersion}"
+    implementation "org.graalvm.polyglot:js-community:${graalVersion}"
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:postgresql'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    // Docker 가 없는 컴퓨터(지금 개발 PC)에서는 Testcontainers 대신 내장 Postgres 16 으로 같은 테스트를 돌림
+    testImplementation 'io.zonky.test:embedded-postgres:2.1.0'
+    testImplementation enforcedPlatform('io.zonky.test.postgres:embedded-postgres-binaries-bom:16.4.0')
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // 테스트가 저장소의 schema.sql·supabase-shim.sql·_shared/*.js 를 직접 읽음 (복사본을 두지 않음)
+    systemProperty 'ledger.repoRoot', rootDir.parentFile.absolutePath
+    systemProperty 'polyglot.engine.WarnInterpreterOnly', 'false'
+    // 브라우저 테스트(SpringE2ETest)는 -Pe2e 를 줄 때만
+    systemProperty 'ledger.e2e', project.hasProperty('e2e') ? 'true' : 'false'
+    testLogging { events 'passed', 'skipped', 'failed'; exceptionFormat 'full'; showStandardStreams = project.hasProperty('verbose') }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('test') {
+    jvmArgs '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}
