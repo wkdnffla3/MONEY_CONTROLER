@@ -88,10 +88,6 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .legend .sw{width:10px;height:10px;border-radius:3px}
 .legend .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .legend .pc{color:var(--muted);font-size:12px}
-.legend-rest button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;border-radius:6px}
-.legend-rest button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.legend-rest .chev{color:var(--muted);font-size:11px}
-.legend-more{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
 .empty-mini{font-size:13px;color:var(--muted);padding:18px 0;text-align:center}
 
 /* daily bars */
