@@ -34,7 +34,7 @@ export function checkNewCategory(cats, type, name) {
 /** 아이콘: 목록에 없는 이름(삭제된 카테고리)은 📦 */
 export const iconOf = (cats, type, name) => (cats[type].find((c) => c.name === name) || { icon: '📦' }).icon;
 
-/** 지출 카테고리 색: 목록 순서대로. 목록에 없거나 "그 외"는 회색 */
+/** 지출 카테고리 색: 목록 순서대로. 목록에 없는 이름(삭제된 카테고리)은 회색 */
 export const colorOf = (cats, name) => {
   const i = cats.expense.findIndex((c) => c.name === name);
   return i < 0 ? 'var(--c11)' : `var(${COLOR_VARS[i % COLOR_VARS.length]})`;
