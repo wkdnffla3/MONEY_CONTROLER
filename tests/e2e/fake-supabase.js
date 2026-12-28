@@ -39,7 +39,9 @@ const NEW6={tx:['tags','card_id','inst_months'], st:['cards']};
 // 5 = 007 전(006까지 적용): device_id 칸, push_subscriptions 테이블 없음 / 6 = 008 전: favorites 칸·공유 함수 없음
 // 017(버전): sessionStorage '__no017' 이거나 옛 단계면 version·ver 칸 없음
 const NO17=()=>LV()>0||!!sessionStorage.getItem('__no017');
-const MISSING=()=>{ const m=MISSING0(); if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO27()) m.todos=NO24()?['rule','pay','opts']:NO25()?['pay','opts']:['opts']; if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
+// 029(내역 시각): sessionStorage '__no029' 이거나 옛 단계면 transactions.tx_time 칸 없음
+const NO29=()=>LV()>0||!!sessionStorage.getItem('__no029');
+const MISSING=()=>{ const m=MISSING0(); if(NO29()) m.transactions=[...(m.transactions||[]),'tx_time']; if(NO17()){ m.transactions=[...(m.transactions||[]),'version']; m.shopping_items=[...(m.shopping_items||[]),'version']; m.settings=[...(m.settings||[]),'ver']; } if(NO27()) m.todos=NO24()?['rule','pay','opts']:NO25()?['pay','opts']:['opts']; if(NO19() && !(m.settings||[]).includes('goals')) m.settings=[...(m.settings||[]),'goals']; return m; };
 const VER_T=['transactions','shopping_items','todos'];
 // 019(저축 목표): sessionStorage '__no019' 이거나 옛 단계면 goals 칸 없음, save_setting 도 goals 를 모름
 const NO19=()=>LV()>0||!!sessionStorage.getItem('__no019');
@@ -86,7 +88,7 @@ function q(table){ const st={f:[],cols:'*'}; const b={
     const key=table==='settings'?'user_id':table==='push_subscriptions'?'endpoint':'id'; const i=db[table].findIndex(r=>r[key]===row[key]);
     if(i>=0){ const before=db[table][i]; db[table][i]=bump(table,before,{...db[table][i],...row}); logIt(db,table,'update',before,db[table][i],row.id); return {error:null}; }
     const _ins=(table==='settings'?{budget:0,members:[],recurring:[],categories:null,cat_budgets:{},cards:[],...row}:table==='transactions'?{member_id:null,tags:[],card_id:null,inst_months:1,...row}:row); db[table].push(_ins); logIt(db,table,'insert',null,_ins,row.id); return {error:null}; }, true); },
-  insert(row){ { const mc=table==='todos'&&!tableMissing(table)&&missingIn(table,Object.keys(row)); if(mc){ const p=exec(()=>({data:null,error:{code:'PGRST204',message:`Could not find the '${mc}' column of '${table}' in the schema cache`}}),true); return {select:()=>p, then:(a,b)=>p.then(a,b)}; } }
+  insert(row){ { const mc=(table==='todos'||table==='transactions')&&!tableMissing(table)&&missingIn(table,Object.keys(row)); if(mc){ const p=exec(()=>({data:null,error:{code:'PGRST204',message:`Could not find the '${mc}' column of '${table}' in the schema cache`}}),true); return {select:()=>p, then:(a,b)=>p.then(a,b)}; } }
     if(tableMissing(table)) { const p=exec(()=>noTable(table), true); return {select:()=>p, then:(a,b)=>p.then(a,b)}; }
     let pr=null; const run=()=>(pr=pr||exec(db=>{ if(table==='tx_comments'){ row={author:UID(),created_at:new Date().toISOString(),...row}; if(row.author!==UID()||row.user_id!==ledgerOf(db,UID())) return rlsDenied(table); if(!String(row.body||'').trim()) return {error:{code:'23514',message:'check constraint'}}; }
       // 022(쓴 기기): sessionStorage '__no022' 이면 device_id 칸 없음
@@ -106,7 +108,7 @@ function q(table){ const st={f:[],cols:'*'}; const b={
       if(Object.keys(st.upd).some(k=>!cols.includes(k))) return {data:null,error:{code:'42501',message:`permission denied for table ${table}`}};
       const hit=db[table].filter(r=>visible(db,table,r)&&mine(table,r)&&st.f.every(([k,v])=>colVal(r,k)===v)); if(hit.some(r=>boardBad(table,{...r,...st.upd}))) return checkErr;
       db.writes++; hit.forEach(r=>Object.assign(r,st.upd,{updated_at:new Date().toISOString()})); return {data:hit.map(r=>({...r})),error:null}; }, true).then(res,rej);
-    if(st.upd && table==='todos' && missingIn(table,Object.keys(st.upd))) return exec(()=>({data:null,error:{code:'PGRST204',message:`Could not find the '${missingIn(table,Object.keys(st.upd))}' column of 'todos' in the schema cache`}}),true).then(res,rej);
+    if(st.upd && (table==='todos'||table==='transactions') && missingIn(table,Object.keys(st.upd))) return exec(()=>({data:null,error:{code:'PGRST204',message:`Could not find the '${missingIn(table,Object.keys(st.upd))}' column of '${table}' in the schema cache`}}),true).then(res,rej);
     if(st.upd) return exec(db=>{ if(sessionStorage.getItem('__memo100') && (table==='transactions'||table==='shopping_items') && String(st.upd.memo||'').length>100) return {data:null,error:{code:'23514',message:`new row for relation "${table}" violates check constraint "${table}_memo_check"`}}; db.writes++; db.updateCalls=(db.updateCalls||0)+1; const hit=[];
       db[table]=db[table].map(r=>{ if(!(visible(db,table,r)&&st.f.every(([k,v])=>colVal(r,k)===v))) return r; const n=bump(table,r,{...r,...st.upd}); hit.push(n); if(st.cols!=='*') logIt(db,table,'update',r,n,r.id); return n; });
       return {data:st.cols!=='*'?hit.map(r=>({version:r.version??1})):null,error:null}; }, true).then(res,rej);

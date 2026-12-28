@@ -28,7 +28,10 @@ export default function TxList({ items, filter, onFilter, query, onQuery, onOpen
       || (members.length > 0 && (findMember(members, t.memberId)?.name || '공동').toLowerCase().includes(q))
       || (t.cardId && (cards.find((c) => c.id === t.cardId)?.name || '').toLowerCase().includes(q))
       || (t.tags || []).some((x) => x.toLowerCase().includes(q.replace(/^#/, ''))));
-    return [...list].sort((a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1));
+    // 날짜 최신 순 → 같은 날은 시각 늦은 순(시각 없는 내역은 아래) → 입력한 순서
+    return [...list].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1)
+      : (a.time || '') !== (b.time || '') ? ((a.time || '') < (b.time || '') ? 1 : -1)
+        : (b.createdAt || 0) - (a.createdAt || 0)));
   }, [items, filter, query, members, cards, view, day]);
 
   const groups = useMemo(() => {
@@ -104,7 +107,7 @@ export default function TxList({ items, filter, onFilter, query, onQuery, onOpen
                     {iconOf(cats, isInc ? 'income' : 'expense', t.category)}
                   </div>
                   <div className="meta">
-                    <div className="cat">{t.category}{isRepeat(t.id) && <span className="rec-mark" title="매달 반복">🔁</span>}{isShoppingTxId(t.id) && <span className="rec-mark" title="장보기에서 결제 확정">🛒</span>}</div>
+                    <div className="cat">{t.category}{isRepeat(t.id) && <span className="rec-mark" title="매달 반복">🔁</span>}{isShoppingTxId(t.id) && <span className="rec-mark" title="장보기에서 결제 확정">🛒</span>}{t.time && <span className="tx-time">{t.time.slice(0, 5)}</span>}</div>
                     <div className="memo">
                       {members.length > 0 && (() => {
                         const m = findMember(members, t.memberId);

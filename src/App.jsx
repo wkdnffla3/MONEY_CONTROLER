@@ -34,7 +34,7 @@ import { CategoriesContext, CategoryActionsContext, checkNewCategory, resolveCat
 import NavTabs from './components/NavTabs';
 import { MAX_QTY, summarize as summarizeShopping } from './lib/shopping';
 import { FormDataContext } from './lib/formData';
-import { categoryByMemo, matchCard, parsePayText, payTxData, payTxId } from './lib/payText';
+import { categoryByMemo, clockTime, matchCard, parsePayText, payTxData, payTxId } from './lib/payText';
 import { openedFromShare, payFromHash, takeSharedText } from './lib/shareTarget';
 import { payLinkFromHash } from './lib/payDevices';
 import { allTags, compareMonths, lastPrices as computeLastPrices, normalizeName } from './lib/analysis';
@@ -353,7 +353,7 @@ export default function App() {
     const { cards, categoryFor: byMemo } = shareRef.current;
     const cardId = matchCard(cards, r.cardHint);
     setSheet({ kind: 'add', prefill: {
-      id: `share-${Date.now()}`, type: 'expense', amount: r.amount, memo: r.merchant, date: r.date || todayStr(),
+      id: `share-${Date.now()}`, type: 'expense', amount: r.amount, memo: r.merchant, date: r.date || todayStr(), time: r.time,
       cardId, inst: cardId ? r.inst : 1, ...(byMemo[r.merchant.trim().toLowerCase()] ? { category: byMemo[r.merchant.trim().toLowerCase()] } : {}),
     } });
     show('결제 내용을 읽었어요. 확인하고 저장해 주세요.');
@@ -363,7 +363,7 @@ export default function App() {
   const savePayText = (text) => {
     const r = parsePayText(text);
     const memberId = meId && members.some((m) => m.id === meId) ? meId : null;
-    const data = payTxData(r, { cards: ledger.cards, categoryFor, expenseCats: cats.expense, memberId, today: todayStr() });
+    const data = payTxData(r, { cards: ledger.cards, categoryFor, expenseCats: cats.expense, memberId, today: todayStr(), nowTime: clockTime() });
     if (!data) { openFromPayText(text); return; }
     const id = payTxId(text);
     if (ledger.tx[id]) { show('이미 기록한 결제예요. 고칠 게 있으면 수정해 주세요.'); setSheet({ kind: 'edit', id }); return; }
@@ -705,6 +705,7 @@ export default function App() {
       memberId: f.memberId && members.some((m) => m.id === f.memberId) ? f.memberId : null,
       // 수입에는 카드 없음 (TxForm 과 같은 규칙)
       tags: f.tags || [], cardId: f.type === 'expense' && f.cardId && ledger.cards.some((c) => c.id === f.cardId) ? f.cardId : null, inst: 1, createdAt: Date.now(),
+      time: clockTime(),
     };
     if (!isCurrentMonth(ym)) setYm(thisMonth());
     ledger.saveTx(id, data)

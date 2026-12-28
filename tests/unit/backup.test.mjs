@@ -4,7 +4,7 @@ import { buildBackup, parseBackup, planRestore, planSettings, backupFileName } f
 import { EMPTY_STATE } from '../../src/lib/outbox.js';
 import { DEFAULT_CATEGORIES } from '../../src/lib/categories.js';
 
-const t = (o = {}) => ({ type: 'expense', amount: 1000, category: '식비', memo: '', date: '2026-10-01', memberId: null, tags: [], cardId: null, inst: 1, createdAt: 1, ...o });
+const t = (o = {}) => ({ type: 'expense', amount: 1000, category: '식비', memo: '', date: '2026-10-01', memberId: null, tags: [], cardId: null, inst: 1, createdAt: 1, time: null, ...o });
 const item = (o = {}) => ({ name: '우유', qty: 1, price: 0, category: '식비', memberId: null, memo: '', checked: false, status: 'todo', paid: null, txId: null, boughtAt: null, createdAt: 1, ...o });
 const view = { ...EMPTY_STATE, tx: { a: t(), b: t({ amount: 2000, date: '2026-09-01', tags: ['외식'] }) }, items: { i1: item({ txId: 'a' }) }, budget: 300000 };
 
@@ -27,7 +27,7 @@ assert.match(backupFileName(new Date(2026, 0, 5)), /^가계부-백업-2026-01-05
 assert.match(parseBackup('').error, /빈 파일/);
 assert.match(parseBackup('a,b\n1,2').error, /JSON/);
 assert.match(parseBackup('{"format":"other"}').error, /백업 파일이 아니에요/);
-assert.match(parseBackup('{"format":"ledger-backup","version":4}').error, /새로운 버전/);
+assert.match(parseBackup('{"format":"ledger-backup","version":5}').error, /새로운 버전/);
 assert.match(parseBackup('{"format":"ledger-backup"}').error, /형식을 알 수 없어요/);
 
 // 3. 잘못된 줄은 버리고 개수만 (조작된 값이 안 들어가게), 알 수 없는 칸은 버림, 같은 ID는 마지막 것
@@ -100,5 +100,22 @@ assert.deepEqual(planSettings({ ...EMPTY_STATE }, { categories: DEFAULT_CATEGORI
 // 한도 넘게 합쳐지지 않음 (사람 10명)
 const ten = Array.from({ length: 10 }, (_, i) => ({ id: 'p' + i, name: '사람' + i, color: 0 }));
 assert.equal(planSettings({ ...EMPTY_STATE, members: ten }, { members: [{ id: 'new', name: '새사람', color: 0 }] }, false).length, 0);
+
+// 029 내역 시각: 백업에 들어가고, 이상한 시각은 시각만 버림, 시각 없는 예전 백업은 시각을 비교하지 않음
+{
+  const view = { ...EMPTY_STATE, tx: { a: t({ time: '14:23:05' }), b: t({ time: '09:00:00', createdAt: 2 }), c: t({ createdAt: 3 }) } };
+  const bk = buildBackup(view, { ledgerId: 'L' });
+  assert.equal(bk.version, 4);
+  assert.deepEqual(bk.transactions.map((r) => [r.id, r.time]), [['c', null], ['b', '09:00:00'], ['a', '14:23:05']]);
+  const back = parseBackup(JSON.stringify(bk));
+  assert.equal(new Map(back.backup.tx).get('a').time, '14:23:05');
+  const bad = parseBackup(JSON.stringify({ ...bk, transactions: [{ id: 'x', ...t({ time: '25:00:00' }) }, { id: 'y', ...t({ time: '7:5' }) }] }));
+  assert.deepEqual(bad.backup.tx.map(([, d]) => d.time), [null, null]); // 시각만 버리고 내역은 살림
+  const old = parseBackup(JSON.stringify({ format: 'ledger-backup', version: 3, transactions: [{ id: 'a', ...t() }] }));
+  assert.equal(new Map(old.backup.tx).get('a').time, null);
+  const pl = planRestore(old.backup, view, { overwrite: true });
+  assert.equal(pl.count.txSame, 1);
+  assert.equal(pl.tx.length, 0);
+}
 
 console.log('backup unit tests: all passed');

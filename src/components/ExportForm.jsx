@@ -18,7 +18,7 @@ export default function ExportForm({ allTx, members, cards = [], ym, onDone }) {
     else if (scope === 'year') list = list.filter((t) => t.date.startsWith(`${ym.y}-`));
     else if (scope === 'range') list = list.filter((t) => t.date.slice(0, 7) >= from && t.date.slice(0, 7) <= to);
     list = filterByOwner(list, members, who);
-    return [...list].sort((a, b) => (a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : a.date < b.date ? -1 : 1));
+    return [...list].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.time || '') !== (b.time || '') ? ((a.time || '') < (b.time || '') ? -1 : 1) : (a.createdAt || 0) - (b.createdAt || 0)));
   }, [allTx, members, scope, from, to, who, ym]);
 
   const totals = rows.reduce((a, t) => {

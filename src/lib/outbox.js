@@ -25,6 +25,9 @@ export const MAX_MEMO = 200;
 const isStr = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
 const isAmount = (v, min) => Number.isSafeInteger(v) && v >= min && v <= MAX_AMOUNT;
 
+/** 시각 'HH:MM:SS' (00:00:00~23:59:59) — 029 내역 시각 */
+export const isTimeStr = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(v);
+
 /** 실제로 있는 날짜인지 (YYYY-MM-DD, 1~9999년). 2026-02-30 같은 날짜는 DB가 거절해서 백업 복원 묶음 전체가 실패함 */
 export function isDateStr(v) {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -42,6 +45,7 @@ export function isValidTx(t) {
     && isStr(t.category, 20)
     && typeof (t.memo ?? '') === 'string' && (t.memo ?? '').length <= MAX_MEMO
     && isDateStr(t.date)
+    && (t.time == null || isTimeStr(t.time))
     && (t.memberId == null || isStr(t.memberId, 64))
     && (t.tags == null || isValidTags(t.tags))
     && (t.cardId == null || isStr(t.cardId, 64))

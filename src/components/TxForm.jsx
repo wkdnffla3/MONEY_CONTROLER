@@ -7,14 +7,16 @@ import { colorVar } from '../lib/members';
 import { INSTALLMENT_OPTIONS } from '../lib/cards';
 import { SHARED_LABEL, memberColor } from '../lib/members';
 import { formatAmountInput, parseAmount } from '../lib/format';
-import { MAX_MEMO } from '../lib/outbox';
+import { MAX_MEMO, isTimeStr } from '../lib/outbox';
 import MemoLinks from './MemoLinks';
 import { backfillCount } from '../lib/recurring';
-import { MAX_PAY_TEXT, matchCard, parsePayText } from '../lib/payText';
+import { MAX_PAY_TEXT, clockTime, matchCard, parsePayText } from '../lib/payText';
 
 const QUICK = [1000, 5000, 10000, 50000];
 const quickLabel = (v) => (v >= 10000 ? `+${v / 10000}만` : `+${v / 1000}천`);
 const MAX_AMOUNT = 9_999_999_999;
+// 시각 입력칸 값 → 'HH:MM:SS' (브라우저에 따라 초가 0이면 'HH:MM'으로 줌), 비면 ''
+const normTime = (v) => (/^\d{2}:\d{2}$/.test(v) ? `${v}:00` : v || '');
 
 /**
  * 내역 입력/수정 폼.
@@ -33,6 +35,14 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
   const [category, setCategory] = useState(seed?.category || CATS[seed?.type || 'expense'][0].name);
   // 날짜·할부: 결제 문자 공유로 열 때는 문자 속 날짜·할부로
   const [date, setDate] = useState(initial?.date || prefill?.date || defaultDate);
+  // 시각: 수정은 그 내역의 시각(없으면 빈칸), 새 내역은 지금 시각이 흘러가다가 사람이 고치면 멈춤 (저장할 때의 시각으로 기록)
+  const [time, setTime] = useState(() => (initial ? initial.time || '' : prefill?.time || clockTime()));
+  const timeTouched = useRef(!!initial || !!prefill?.time);
+  useEffect(() => {
+    if (initial) return undefined;
+    const t = setInterval(() => { if (!timeTouched.current) setTime(clockTime()); }, 1000);
+    return () => clearInterval(t);
+  }, [initial]);
   const [memo, setMemo] = useState(seed?.memo || '');
   const { cards, tags: tagSuggestions, categoryFor = {} } = useFormData();
   const [tags, setTags] = useState(seed?.tags || []);
@@ -80,6 +90,7 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
     setType('expense');
     setAmount(formatAmountInput(Math.min(r.amount, MAX_AMOUNT)));
     if (r.date) setDate(r.date);
+    if (r.time) { setTime(r.time); timeTouched.current = true; }
     if (r.merchant && !memo.trim()) setMemo(r.merchant.slice(0, MAX_MEMO));
     const cid = matchCard(cards, r.cardHint);
     if (cid) { setCardId(cid); setInst(r.inst); }
@@ -87,7 +98,7 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
     if (cat && CATS.expense.some((c) => c.name === cat)) setCategory(cat);
     else if (!CATS.expense.some((c) => c.name === category)) setCategory(CATS.expense[0].name);
     setPayOpen(false); setPayText('');
-    setPayMsg(`결제 문자에서 ${[r.date && '날짜', r.merchant && '가맹점', cid && '카드'].filter(Boolean).concat('금액').join('·')}을 읽었어요. 확인하고 저장해 주세요.`);
+    setPayMsg(`결제 문자에서 ${[r.date && '날짜', r.time && '시각', r.merchant && '가맹점', cid && '카드'].filter(Boolean).concat('금액').join('·')}을 읽었어요. 확인하고 저장해 주세요.`);
     return true;
   };
   const pasteFromClipboard = async () => {
@@ -111,6 +122,8 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
     if (!n) { setError('금액을 입력해 주세요.'); amountRef.current?.focus(); return; }
     if (n > MAX_AMOUNT) { setError('금액이 너무 커요.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { setError('날짜를 선택해 주세요.'); return; }
+    const t = !initial && !timeTouched.current ? clockTime() : normTime(time);
+    if (t && !isTimeStr(t)) { setError('시각을 다시 확인해 주세요.'); return; }
     setError('');
     submitting.current = true;
     setBusy(true);
@@ -126,6 +139,7 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
         category: activeCategory,
         memo: memo.trim(),
         date,
+        time: t || null,
         memberId: validId(memberId),
         tags,
         // 수입에는 카드·할부 없음
@@ -133,7 +147,7 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
         inst: card ? inst : 1,
         createdAt: initial?.createdAt || Date.now(),
       }, { repeat: repeatOn });
-      if (!initial) { setAmount(''); setMemo(''); setMemberId(validId(defaultMemberId)); setTags([]); setInst(1); setRepeat(false); setPayMsg(''); }
+      if (!initial) { timeTouched.current = false; setTime(clockTime()); setAmount(''); setMemo(''); setMemberId(validId(defaultMemberId)); setTags([]); setInst(1); setRepeat(false); setPayMsg(''); }
     } catch {
       // 오류 알림은 상위(App)에서 토스트로 표시
     } finally {
@@ -245,8 +259,12 @@ export default function TxForm({ initial, prefill, defaultDate, onSubmit, onDele
 
       <div className="row2">
         <div className="field">
-          <label htmlFor={`${uid}-date`}>날짜</label>
-          <input id={`${uid}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <label htmlFor={`${uid}-date`}>날짜·시각</label>
+          <div className="date-time">
+            <input id={`${uid}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input id={`${uid}-time`} type="time" step="1" aria-label="시각" value={time}
+              onChange={(e) => { timeTouched.current = true; setTime(normTime(e.target.value)); }} />
+          </div>
         </div>
         <div className="field">
           <label htmlFor={`${uid}-memo`}>메모</label>

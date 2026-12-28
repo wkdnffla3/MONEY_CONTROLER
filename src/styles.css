@@ -153,6 +153,9 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .chip{display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:13.5px;transition:all .12s}
 .chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .row2{display:grid;grid-template-columns:1fr;gap:14px}
+.date-time{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:6px}
+.date-time input{min-width:0}
+.tx-time{margin-left:6px;color:var(--muted);font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums}
 .form-actions{display:flex;gap:8px}
 .form-actions .btn.primary{flex:1}
 .err{font-size:12.5px;color:var(--expense);min-height:1em}

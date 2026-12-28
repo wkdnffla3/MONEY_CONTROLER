@@ -46,6 +46,20 @@ function check(y, m, d) {
   return d <= last ? `${y}-${pad(m)}-${pad(d)}` : null;
 }
 
+/** 문자 속 시각(14:23 또는 14:23:05) → 'HH:MM:SS'. 없으면 null */
+function findTime(text) {
+  const m = text.match(/(?:^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?![\d:])/);
+  return m ? `${pad(Number(m[1]))}:${m[2]}:${m[3] || '00'}` : null;
+}
+
+/** 그 순간의 시각 'HH:MM:SS' (tz 가 없으면 이 기기 시간대) */
+export function clockTime(d = new Date(), tz) {
+  if (!tz) return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.hour}:${p.minute}:${p.second}`;
+}
+
 /** 할부 개월 (일시불·없으면 1) */
 function findInst(text) {
   const m = text.match(/(\d{1,2})\s*개월/);
@@ -70,7 +84,7 @@ function findMerchant(text) {
 }
 
 /**
- * 결제 문자 읽기 → { ok, amount, date, inst, merchant, cardHint, cancel }
+ * 결제 문자 읽기 → { ok, amount, date, time, inst, merchant, cardHint, cancel }
  *  ok: 금액을 찾았는지. cancel: 승인 취소 문자인지 (지출로 넣으면 안 됨)
  */
 export function parsePayText(raw, today = new Date()) {
@@ -81,6 +95,7 @@ export function parsePayText(raw, today = new Date()) {
     ok: amount > 0,
     amount,
     date: findDate(text, today),
+    time: findTime(text),
     inst: findInst(text),
     merchant: findMerchant(text).slice(0, 40),
     cardHint: card ? card[1].replace(/\s/g, '') : '',
@@ -133,7 +148,7 @@ export function payTxId(text) {
  *  카테고리: 같은 가맹점에 예전에 쓴 것(지금 있는 카테고리일 때), 없으면 지출 카테고리 첫 번째
  *  카드: 등록한 카드와 이름이 맞으면 그 카드(할부 포함), 아니면 카드 없음·일시불
  */
-export function payTxData(r, { cards = [], categoryFor = {}, expenseCats = [], memberId = null, today = '', now = Date.now() } = {}) {
+export function payTxData(r, { cards = [], categoryFor = {}, expenseCats = [], memberId = null, today = '', now = Date.now(), nowTime = null } = {}) {
   if (!r || !r.ok || r.cancel) return null;
   const memo = String(r.merchant || '').trim();
   const known = memo ? categoryFor[memo.toLowerCase()] : undefined;
@@ -141,5 +156,6 @@ export function payTxData(r, { cards = [], categoryFor = {}, expenseCats = [], m
   const date = r.date || today;
   if (!category || !date) return null;
   const cardId = matchCard(cards, r.cardHint);
-  return { type: 'expense', amount: r.amount, category, memo, date, memberId, tags: [], cardId, inst: cardId ? r.inst || 1 : 1, createdAt: now };
+  // 시각: 문자에 적힌 시각, 없으면 알림이 온(저장하는) 시각
+  return { type: 'expense', amount: r.amount, category, memo, date, memberId, tags: [], cardId, inst: cardId ? r.inst || 1 : 1, createdAt: now, time: r.time || nowTime || null };
 }

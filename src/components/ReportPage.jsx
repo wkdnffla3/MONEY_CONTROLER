@@ -13,7 +13,7 @@ const md = (d) => d.slice(5).replace('-', '/');
 const SORT_KEY = 'ledger.reportSort';
 const SORTS = [['amount', '금액순'], ['new', '최신순'], ['old', '오래된순']];
 const readSort = () => { try { const v = localStorage.getItem(SORT_KEY); return SORTS.some(([k]) => k === v) ? v : 'amount'; } catch { return 'amount'; } };
-const byDate = (a, b) => (a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : a.date < b.date ? -1 : 1);
+const byDate = (a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.time || '') !== (b.time || '') ? ((a.time || '') < (b.time || '') ? -1 : 1) : (a.createdAt || 0) - (b.createdAt || 0));
 export function sortItems(items, how) {
   if (how === 'new') return [...items].sort((a, b) => byDate(b, a));
   if (how === 'old') return [...items].sort(byDate);
