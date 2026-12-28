@@ -9,8 +9,8 @@ const pad = (n) => String(n).padStart(2, '0');
 
 export const MAX_PAY_TEXT = 2000;
 
-// 금액 앞에 이 말이 붙으면 결제 금액이 아님 (누적 사용액, 잔액, 한도 등)
-const NOT_AMOUNT = /(누적|잔액|한도|남은|가용|포인트|적립|사용가능|이용가능|합계|총)\s*[:：]?\s*$/;
+// 금액 앞에 이 말이 붙으면 결제 금액이 아님 (누적 사용액·누적사용금액, 잔액, 한도 등)
+const NOT_AMOUNT = /(누적\S*|잔액|한도|남은|가용|포인트|적립|사용가능|이용가능|합계|총)\s*[:：]?\s*$/;
 const CARD_RE = /(KB\s?국민|국민|신한|삼성|현대|롯데|우리|하나|비씨|BC|NH\s?농협|농협|씨티|IBK|기업|카카오뱅크|카카오페이|케이뱅크|토스뱅크|토스|네이버페이|수협|광주|전북|제주|SC제일|우체국|새마을)/i;
 // 가맹점 줄로 보지 않을 말
 const NOT_MERCHANT = /(Web발신|국외발신|국제발신|승인|누적|잔액|한도|일시불|개월|님\b|님$|원$|카드|\d{1,2}[/.-]\d{1,2}|^\(?\d+\)?$|체크|결제\s*완료|결제\s*알림)/;
@@ -67,18 +67,33 @@ function findInst(text) {
   return n >= 2 && n <= 36 ? n : 1;
 }
 
-/** 가맹점: 시각(14:23) 뒤의 글자, 없으면 금액·날짜·승인·누적이 아닌 줄 중 첫 번째 */
+// 앞뒤의 구분 기호("/", "|", "·" 등)만 지움 (하나카드: "12/28 14:23 / 스타벅스 / 누적…")
+const trimSep = (s) => s.replace(/^[\s/|·,:;>\-]+|[\s/|·,:;>\-]+$/g, '');
+const hasLetter = (s) => /[가-힣A-Za-z]/.test(s);
+const okLine = (s) => !!s && !NOT_MERCHANT.test(s) && hasLetter(s) && s.length <= 40;
+
+/**
+ * 가맹점: 시각(14:23) 뒤의 글자. 시각 뒤가 비었거나 구분 기호뿐이면 시각 앞을 "/" 로 나눈 첫 조각
+ * (하나카드: "가맹점/카드 종류·번호/날짜 시각/누적사용금액"), 그다음 줄,
+ * 그래도 없으면 금액·날짜·승인·누적이 아닌 줄 중 첫 번째
+ */
 function findMerchant(text) {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
-  for (const line of lines) {
-    const after = line.match(/\d{1,2}:\d{2}\s+(.+)$/);
-    if (after) {
-      const s = after[1].replace(/\s*(누적|잔액).*$/, '').trim();
-      if (s && !/^[\d,]+\s*원/.test(s)) return s;
-    }
+  for (let i = 0; i < lines.length; i += 1) {
+    const after = lines[i].match(/\d{1,2}:\d{2}(?::\d{2})?(?!\d)(.*)$/);
+    if (!after) continue;
+    // " / " 로 나뉜 조각 중 글자가 있는 첫 조각 (누적·잔액 금액은 버림)
+    const rest = after[1].replace(/\s*(누적|잔액).*$/, '');
+    const part = rest.split(/\s+[/|]\s+|\s*[|]\s*|^\s*\/\s*|\s*\/\s*$/).map(trimSep).find((x) => x && hasLetter(x) && !/^[\d,]+\s*원/.test(x));
+    if (part) return part;
+    const head = lines[i].slice(0, after.index).split(/\s*\/\s*/).map(trimSep).find(okLine);
+    if (head) return head;
+    const next = lines.slice(i + 1).map(trimSep).find(okLine);
+    if (next) return next;
   }
   for (const line of lines) {
-    if (!NOT_MERCHANT.test(line) && /[가-힣A-Za-z]/.test(line) && line.length <= 40) return line;
+    const l = trimSep(line);
+    if (okLine(l)) return l;
   }
   return '';
 }
