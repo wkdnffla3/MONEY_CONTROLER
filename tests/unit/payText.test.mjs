@@ -84,10 +84,10 @@ test('#paysave= 는 바로 저장, #pay= 는 입력 창', async () => {
   globalThis.window = globalThis.window || { location: { hash: '' } };
   const { payFromHash, payTextFromHash } = await import('../../src/lib/shareTarget.js');
   const text = '[신한카드] 승인 12,000원 스타벅스';
-  assert.deepEqual(payFromHash('#paysave=' + encodeURIComponent(text)), { text, save: true });
-  assert.deepEqual(payFromHash('#pay=' + encodeURIComponent(text)), { text, save: false });
-  assert.deepEqual(payFromHash('#paysave=%E0%A4%A'), { text: '', save: false });
-  assert.deepEqual(payFromHash('#payment'), { text: '', save: false });
+  assert.deepEqual(payFromHash('#paysave=' + encodeURIComponent(text)), { text, save: true, at: null });
+  assert.deepEqual(payFromHash('#pay=' + encodeURIComponent(text)), { text, save: false, at: null });
+  assert.deepEqual(payFromHash('#paysave=%E0%A4%A'), { text: '', save: false, at: null });
+  assert.deepEqual(payFromHash('#payment'), { text: '', save: false, at: null });
   assert.equal(payTextFromHash('#paysave=' + encodeURIComponent(text)), text);
 });
 
@@ -148,4 +148,13 @@ test('하나카드 실제 형식: 가맹점/카드 종류·번호/날짜 시각/
   // 누적사용금액은 결제 금액이 아님 (금액이 없으면 0 → 바로 저장하지 않고 물어봄)
   assert.equal(parsePayText('스타벅스강남점/하나신용(1234)/11/27 14:23/누적사용금액 123,456원\n12,000원 일시불 승인', today).amount, 12000);
   assert.equal(parsePayText('하나카드\n스타벅스 강남점/하나 1*2*/11/27 14:23/누적사용금액 123,456원', today).amount, 0);
+});
+
+test('카드 알림 시각(&at=): 글과 나눠 읽고, 7일 넘게 차이 나면 버림', async () => {
+  const { payFromHash } = await import('../../src/lib/shareTarget.js');
+  const now = 1798434245000;
+  const text = '하나카드 승인 12,000원 a&at=1';
+  assert.deepEqual(payFromHash('#paysave=' + encodeURIComponent(text) + '&at=' + (now - 3600000), now), { text, save: true, at: now - 3600000 });
+  assert.deepEqual(payFromHash('#pay=' + encodeURIComponent(text) + '&at=5', now), { text, save: false, at: null });
+  assert.equal(payFromHash('#pay=abc&at=' + (now + 8 * 86400000), now).at, null);
 });

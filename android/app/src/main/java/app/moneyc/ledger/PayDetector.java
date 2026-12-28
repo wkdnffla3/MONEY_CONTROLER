@@ -60,14 +60,21 @@ public final class PayDetector {
     }
 
     /** 웹앱 주소: https://주소/#pay=<알림 글>. # 뒷부분은 서버로 가지 않아 알림 글이 기기 밖으로 나가지 않음 */
-    public static String payUrl(String host, String text) {
-        return "https://" + host + "/#pay=" + encode(text == null ? "" : text);
+    public static String payUrl(String host, String text) { return payUrl(host, text, 0); }
+
+    /** at: 카드 알림이 온 시각(밀리초). 있으면 "&at=<시각>" 을 붙여 웹앱이 그 날짜·시각으로 채움 (글 안의 & 는 %26 이라 겹치지 않음) */
+    public static String payUrl(String host, String text, long at) {
+        return "https://" + host + "/#pay=" + encode(text == null ? "" : text) + atPart(at);
     }
 
     /** "바로 기록" 주소: 웹앱이 입력 창 없이 바로 저장 (되돌리기 가능). 웹앱 src/lib/shareTarget.js 의 PAY_SAVE_HASH */
-    public static String paySaveUrl(String host, String text) {
-        return "https://" + host + "/#paysave=" + encode(text == null ? "" : text);
+    public static String paySaveUrl(String host, String text) { return paySaveUrl(host, text, 0); }
+
+    public static String paySaveUrl(String host, String text, long at) {
+        return "https://" + host + "/#paysave=" + encode(text == null ? "" : text) + atPart(at);
     }
+
+    private static String atPart(long at) { return at > 0 ? "&at=" + at : ""; }
 
     /** 자바스크립트 encodeURIComponent 와 같은 규칙 (공백은 %20, +는 쓰지 않음) */
     public static String encode(String s) {

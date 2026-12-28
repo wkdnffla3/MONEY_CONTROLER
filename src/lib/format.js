@@ -3,10 +3,9 @@ export const won = (n) => Math.round(n).toLocaleString('ko-KR') + '원';
 export const signedWon = (n) => (n < 0 ? '-' : '') + won(Math.abs(n));
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-export const todayStr = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+/** 그 순간의 이 기기 날짜 YYYY-MM-DD */
+export const dateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const todayStr = () => dateStr(new Date());
 export const ymKey = (y, m) => `${y}-${pad(m)}`;
 export const daysInMonth = (y, m) => new Date(y, m, 0).getDate();
 export const isCurrentMonth = ({ y, m }) => {
