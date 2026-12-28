@@ -142,6 +142,25 @@ describe('안드로이드 앱 알림의 "바로 기록" (#paysave=)', () => {
     await ctx.close();
   });
 
+  test('문자에 날짜·시각이 없으면 카드 알림이 온 시각(&at=, 앱 1.1.2)으로 저장', async () => {
+    const at = Date.now() - 3 * 3600000; // 3시간 전 알림을 지금 누름
+    const d = new Date(at), p = (n) => String(n).padStart(2, '0');
+    const { ctx, page, errs } = await open(env, { seed: seed(), path: '#paysave=' + encodeURIComponent('신한카드 승인 8,800원 편의점') + '&at=' + at });
+    await page.waitForSelector('.toast:has-text("기록")');
+    await page.waitForTimeout(600);
+    const saved = (await db(page)).transactions.find((t) => t.amount === 8800);
+    assert.equal(saved.date, `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`);
+    assert.equal(saved.tx_time, `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`);
+    assert.equal(saved.memo.includes('at='), false);
+    // "기록할까요?"(#pay=)도 그 날짜·시각으로 입력 창을 채움
+    await page.evaluate((h) => { window.location.hash = h; }, '#pay=' + encodeURIComponent('신한카드 승인 9,900원 빵집') + '&at=' + at);
+    await page.waitForSelector('.sheet .amount-input input');
+    assert.equal(await page.inputValue('.sheet input[type="time"]'), saved.tx_time);
+    assert.equal(await page.inputValue('.sheet input[type="date"]'), saved.date);
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  });
+
   test('되돌리기를 누르면 지워짐', async () => {
     const { ctx, page, errs } = await open(env, { seed: seed(), path: '#paysave=' + encodeURIComponent(NOTI) });
     await page.waitForSelector('.toast:has-text("기록")');

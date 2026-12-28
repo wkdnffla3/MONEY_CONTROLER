@@ -94,7 +94,7 @@ public class SetupActivity extends Activity {
 
         section("6. 확인", "예시 결제 알림으로 \"기록할까요?\" 알림을 띄워 봐요. 누르면 입력 창이 채워져 열려야 해요.\n"
             + "\"바로 기록\" 버튼은 입력 창 없이 바로 저장해요. 테스트로 눌렀다면 저장 안내의 \"되돌리기\"를 눌러 지워 주세요.");
-        button("테스트 알림 보내기", v -> Notifier.askToRecord(this, "[테스트] 신한카드 승인\n12,000원 일시불\n" + today() + " 12:30 테스트카페"));
+        button("테스트 알림 보내기", v -> Notifier.askToRecord(this, "[테스트] 신한카드 승인\n12,000원 일시불\n" + today() + " 12:30 테스트카페", System.currentTimeMillis()));
 
         View gap = new View(this);
         gap.setMinimumHeight(dp(16));

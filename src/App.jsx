@@ -6,7 +6,7 @@ import { useAppUpdate } from './hooks/useAppUpdate';
 import { configError } from './lib/supabase';
 import { koError } from './lib/errors';
 import {
-  clipText, isCurrentMonth, nextMonth, pad, prevMonth, sumByType, todayStr, won, ymKey,
+  clipText, dateStr, isCurrentMonth, nextMonth, pad, prevMonth, sumByType, todayStr, won, ymKey,
 } from './lib/format';
 
 import Header from './components/Header';
@@ -345,26 +345,29 @@ export default function App() {
   const shareRef = useRef({ cards: ledger.cards, categoryFor });
   shareRef.current = { cards: ledger.cards, categoryFor };
   // 결제 글(문자·카드 앱 알림) → 새 내역 창을 채워 엶. 공유(?share=1)와 안드로이드 앱(#pay=) 공용
-  const openFromPayText = (text) => {
+  // at: 카드 알림이 온 시각(안드로이드 앱 1.1.2+) → 문자에 날짜·시각이 없으면 그때로. 없으면 지금
+  const openFromPayText = (text, at = null) => {
     if (!text.trim()) { show('공유한 내용을 읽지 못했어요. 입력 창의 "📋 결제 문자 붙여넣기"를 써 주세요.'); return; }
-    const r = parsePayText(text);
+    const when = at ? new Date(at) : new Date();
+    const r = parsePayText(text, when);
     if (r.cancel) { show('승인 취소 알림이에요. 원래 내역을 찾아 지우거나 고쳐 주세요.', undefined, { ms: 6000 }); return; }
     if (!r.ok) { show('결제 금액을 찾지 못했어요. 입력 창에서 직접 넣어 주세요.', undefined, { ms: 6000 }); return; }
     const { cards, categoryFor: byMemo } = shareRef.current;
     const cardId = matchCard(cards, r.cardHint);
     setSheet({ kind: 'add', prefill: {
-      id: `share-${Date.now()}`, type: 'expense', amount: r.amount, memo: r.merchant, date: r.date || todayStr(), time: r.time,
+      id: `share-${Date.now()}`, type: 'expense', amount: r.amount, memo: r.merchant, date: r.date || dateStr(when), time: r.time || (at ? clockTime(when) : undefined),
       cardId, inst: cardId ? r.inst : 1, ...(byMemo[r.merchant.trim().toLowerCase()] ? { category: byMemo[r.merchant.trim().toLowerCase()] } : {}),
     } });
     show('결제 내용을 읽었어요. 확인하고 저장해 주세요.');
   };
   // 안드로이드 앱 알림의 "바로 기록"(#paysave=): 입력 창 없이 바로 저장 + 되돌리기.
   // 같은 결제 글은 같은 ID(payTxId) → 두 번 눌러도 한 건. 금액을 못 읽었거나 취소 문자면 바로 저장하지 않고 안내
-  const savePayText = (text) => {
-    const r = parsePayText(text);
+  const savePayText = (text, at = null) => {
+    const when = at ? new Date(at) : new Date();
+    const r = parsePayText(text, when);
     const memberId = meId && members.some((m) => m.id === meId) ? meId : null;
-    const data = payTxData(r, { cards: ledger.cards, categoryFor, expenseCats: cats.expense, memberId, today: todayStr(), nowTime: clockTime() });
-    if (!data) { openFromPayText(text); return; }
+    const data = payTxData(r, { cards: ledger.cards, categoryFor, expenseCats: cats.expense, memberId, today: dateStr(when), nowTime: clockTime(when) });
+    if (!data) { openFromPayText(text, at); return; }
     const id = payTxId(text);
     if (ledger.tx[id]) { show('이미 기록한 결제예요. 고칠 게 있으면 수정해 주세요.'); setSheet({ kind: 'edit', id }); return; }
     const [y, m] = data.date.split('-').map(Number);
@@ -391,21 +394,21 @@ export default function App() {
         setSheet({ kind: 'payDevices', link: linkToken });
         return;
       }
-      const { text, save } = payFromHash();
+      const { text, save, at } = payFromHash();
       if (!text) return;
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      if (save) setPendingSave(text); // 카테고리·카드·내역을 기기 캐시나 서버에서 받은 뒤 저장 (아래 효과)
-      else openFromPayRef.current.open(text);
+      if (save) setPendingSave({ text, at }); // 카테고리·카드·내역을 기기 캐시나 서버에서 받은 뒤 저장 (아래 효과)
+      else openFromPayRef.current.open(text, at);
     };
     fromHash();
     window.addEventListener('hashchange', fromHash);
     return () => window.removeEventListener('hashchange', fromHash);
   }, [uid]);
-  const [pendingSave, setPendingSave] = useState('');
+  const [pendingSave, setPendingSave] = useState(null); // { text, at }
   useEffect(() => {
     if (!pendingSave || (ledger.status !== 'ok' && ledger.status !== 'error')) return;
-    setPendingSave('');
-    openFromPayRef.current.save(pendingSave);
+    setPendingSave(null);
+    openFromPayRef.current.save(pendingSave.text, pendingSave.at);
   }, [pendingSave, ledger.status]);
 
   // 첫 화면이 뜬 뒤 한가할 때 나머지 화면을 미리 받아 둠 (오프라인 대비, 탭 이동이 즉시)

@@ -43,7 +43,7 @@ public class PayNotificationListener extends NotificationListenerService {
             if (seenRecently(text)) return;
             // 자동 저장을 연결해 켜 두었으면 바로 저장(서버 함수), 아니면 "기록할까요?" 알림
             if (Prefs.autoActive(this)) AutoSaver.handle(this, text, sbn.getPostTime());
-            else Notifier.askToRecord(this, text);
+            else Notifier.askToRecord(this, text, sbn.getPostTime());
         } catch (RuntimeException ignored) {
             // 알림 하나를 못 읽어도 다른 알림 처리는 계속
         }

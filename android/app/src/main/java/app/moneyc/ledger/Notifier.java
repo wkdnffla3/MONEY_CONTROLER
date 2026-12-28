@@ -34,10 +34,13 @@ final class Notifier {
     }
 
     /** 결제 알림 글로 "기록할까요?" 알림 띄우기 */
-    static void askToRecord(Context c, String payText) {
+    static void askToRecord(Context c, String payText) { askToRecord(c, payText, 0); }
+
+    /** at: 카드 알림이 온 시각(밀리초, 모르면 0) → 웹앱이 그 날짜·시각으로 채움 */
+    static void askToRecord(Context c, String payText, long at) {
         if (!canNotify(c)) return;
         ensureChannel(c);
-        String url = PayDetector.payUrl(c.getString(R.string.ledger_host), payText);
+        String url = PayDetector.payUrl(c.getString(R.string.ledger_host), payText, at);
         Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(url), c, LauncherActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         int id = payText.hashCode();
@@ -45,7 +48,7 @@ final class Notifier {
 
         // "바로 기록": 입력 창 없이 저장 (웹앱이 되돌리기 안내). 같은 알림 글이면 웹앱이 같은 ID로 저장해 두 번 눌러도 한 건
         Intent save = new Intent(c, OpenPayActivity.class)
-            .putExtra(OpenPayActivity.EXTRA_URL, PayDetector.paySaveUrl(c.getString(R.string.ledger_host), payText))
+            .putExtra(OpenPayActivity.EXTRA_URL, PayDetector.paySaveUrl(c.getString(R.string.ledger_host), payText, at))
             .putExtra(OpenPayActivity.EXTRA_NOTIFICATION, id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent savePi = PendingIntent.getActivity(c, id * 31 + 7, save, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -115,11 +118,11 @@ final class Notifier {
     }
 
     /** 인터넷이 없어 보관함 (연결되면 저장 알림으로 바뀜) */
-    static void queued(Context c, String payText) {
+    static void queued(Context c, String payText, long at) {
         Notification.Builder b = autoBuilder(c)
             .setContentTitle("인터넷이 연결되면 가계부에 저장할게요")
             .setContentText(PayDetector.summary(payText))
-            .setContentIntent(openUrl(c, payText.hashCode() * 31 + 17, PayDetector.payUrl(c.getString(R.string.ledger_host), payText)));
+            .setContentIntent(openUrl(c, payText.hashCode() * 31 + 17, PayDetector.payUrl(c.getString(R.string.ledger_host), payText, at)));
         post(c, payText.hashCode(), b.build());
     }
 

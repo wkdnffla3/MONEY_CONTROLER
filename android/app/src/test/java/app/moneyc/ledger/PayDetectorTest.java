@@ -52,6 +52,13 @@ public class PayDetectorTest {
     }
 
     @Test
+    public void 알림_시각은_at_으로_붙임() {
+        assertEquals("https://example.com/#pay=a%26at%3D1&at=1798434245000", PayDetector.payUrl("example.com", "a&at=1", 1798434245000L));
+        assertEquals("https://example.com/#paysave=a&at=5", PayDetector.paySaveUrl("example.com", "a", 5));
+        assertEquals("https://example.com/#paysave=a", PayDetector.paySaveUrl("example.com", "a", 0));
+    }
+
+    @Test
     public void 첫_금액() {
         assertEquals(12000L, PayDetector.firstAmount("승인 12,000원 누적 50,000원"));
         assertEquals(0L, PayDetector.firstAmount("금액 없음"));

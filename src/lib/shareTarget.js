@@ -14,14 +14,27 @@ export const PAY_HASH = '#pay=';
 // 알림의 "바로 기록" 버튼: 입력 창 없이 바로 저장 (되돌리기 가능)
 export const PAY_SAVE_HASH = '#paysave=';
 
-/** 주소의 결제 글 → { text, save }. #pay= 는 입력 창 채우기, #paysave= 는 바로 저장. 없으면 text '' */
-export function payFromHash(hash = window.location.hash) {
-  const none = { text: '', save: false };
+// 안드로이드 앱 1.1.2부터 카드 알림이 온 시각을 "&at=<밀리초>" 로 붙임 (글 안의 & 는 %26 이라 겹치지 않음)
+const AT_RE = /&at=(\d{1,15})$/;
+const AT_RANGE_MS = 7 * 86400000; // 이상한 값(7일 넘게 차이)은 무시하고 지금 시각으로
+
+/** 알림 시각 → 쓸 수 있으면 밀리초, 아니면 null */
+export function validPayAt(at, now = Date.now()) {
+  return Number.isSafeInteger(at) && at > 0 && Math.abs(now - at) < AT_RANGE_MS ? at : null;
+}
+
+/** 주소의 결제 글 → { text, save, at }. #pay= 는 입력 창 채우기, #paysave= 는 바로 저장. 없으면 text ''. at: 카드 알림 시각(없으면 null) */
+export function payFromHash(hash = window.location.hash, now = Date.now()) {
+  const none = { text: '', save: false, at: null };
   if (typeof hash !== 'string') return none;
   const save = hash.startsWith(PAY_SAVE_HASH);
   const prefix = save ? PAY_SAVE_HASH : hash.startsWith(PAY_HASH) ? PAY_HASH : '';
   if (!prefix) return none;
-  try { return { text: decodeURIComponent(hash.slice(prefix.length)).slice(0, 2000), save }; } catch { return none; }
+  let body = hash.slice(prefix.length);
+  const m = body.match(AT_RE);
+  const at = m ? validPayAt(Number(m[1]), now) : null;
+  if (m) body = body.slice(0, m.index);
+  try { return { text: decodeURIComponent(body).slice(0, 2000), save, at }; } catch { return none; }
 }
 
 /** 주소의 #pay=·#paysave= 글 (없으면 '') */

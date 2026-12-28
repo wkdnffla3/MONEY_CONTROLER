@@ -35,10 +35,10 @@ final class AutoSaver {
             PayApi.Result r = send(c, text, at);
             if (r.offline()) {
                 enqueue(c, text, at);
-                Notifier.queued(c, text);
+                Notifier.queued(c, text, at);
                 schedule(c);
             } else {
-                apply(c, text, r);
+                apply(c, text, at, r);
             }
         });
     }
@@ -51,15 +51,16 @@ final class AutoSaver {
             JSONObject item = q.optJSONObject(0);
             if (item == null || !Prefs.autoActive(c)) {
                 // 자동 저장을 끈 동안 쌓인 건 "기록할까요?"로 돌려줌
-                if (item != null) Notifier.askToRecord(c, item.optString("text"));
+                if (item != null) Notifier.askToRecord(c, item.optString("text"), item.optLong("at"));
                 drop(c, 0);
                 continue;
             }
             String text = item.optString("text");
-            PayApi.Result r = send(c, text, item.optLong("at"));
+            long at = item.optLong("at");
+            PayApi.Result r = send(c, text, at);
             if (r.offline()) return false;
             drop(c, 0);
-            apply(c, text, r);
+            apply(c, text, at, r);
         }
     }
 
@@ -72,7 +73,8 @@ final class AutoSaver {
         }
     }
 
-    private static void apply(Context c, String text, PayApi.Result r) {
+    /** at: 카드 알림이 온 시각 — "기록할까요?"로 돌려줄 때도 그 시각으로 채우게 넘김 */
+    private static void apply(Context c, String text, long at, PayApi.Result r) {
         String st = r.status();
         if (r.code == 200 && "saved".equals(st)) {
             Notifier.saved(c, text, r.body);
@@ -81,10 +83,10 @@ final class AutoSaver {
         } else if (r.code == 401) {
             Prefs.clearLink(c);
             Notifier.linkLost(c);
-            Notifier.askToRecord(c, text);
+            Notifier.askToRecord(c, text, at);
         } else {
             // skip(취소·금액 없음), 하루 한도(429), 그 밖의 오류 → 사람이 확인
-            Notifier.askToRecord(c, text);
+            Notifier.askToRecord(c, text, at);
         }
     }
 
