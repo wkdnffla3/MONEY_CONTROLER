@@ -13,7 +13,7 @@
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어줌 (service_role 키는 이 서버 함수 안에만 있음)
 // 배포: supabase functions deploy pay-save --no-verify-jwt   (로그인 토큰 대신 연결 키로 확인)
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { parsePayText, payTxData, payTxId, categoryByMemo, MAX_PAY_TEXT } from '../_shared/payText.js';
+import { parsePayText, payTxData, payTxId, categoryByMemo, clockTime, MAX_PAY_TEXT } from '../_shared/payText.js';
 import { localToday } from '../_shared/notifyMessage.js';
 import { DEFAULT_CATEGORIES } from '../_shared/defaultCategories.js';
 
@@ -101,14 +101,20 @@ async function save(dev: Device, text: string, tz: string, at: number) {
     categoryFor = categoryByMemo((past || []).map((t: Record<string, unknown>) => ({ ...t, createdAt: Number(t.created_at) || 0 })));
   }
 
-  const data = payTxData(r, { cards: Array.isArray(st?.cards) ? st.cards : [], categoryFor, expenseCats: cats.expense, memberId, today, now });
+  const data = payTxData(r, { cards: Array.isArray(st?.cards) ? st.cards : [], categoryFor, expenseCats: cats.expense, memberId, today, now, nowTime: clockTime(when, tz) });
   if (!data) return json(200, { status: 'skip', reason: 'no_category' });
 
   const row = {
     id, user_id: ledger, type: data.type, amount: data.amount, category: data.category, memo: data.memo, date: data.date,
     member_id: data.memberId, tags: [], card_id: data.cardId, inst_months: data.inst, created_at: data.createdAt, device_id: devTag(dev.device_id),
+    tx_time: data.time,
   };
-  const { error } = await admin.from('transactions').insert(row);
+  let { error } = await admin.from('transactions').insert(row);
+  // 029 전 DB(시각 칸 없음): 시각만 빼고 다시 저장 — 029를 실행하면 입력한 순간으로 채워짐
+  if (error && /tx_time/.test(String(error.message || ''))) {
+    const { tx_time: _t, ...noTime } = row;
+    ({ error } = await admin.from('transactions').insert(noTime));
+  }
   const out = { id, amount: data.amount, memo: data.memo, category: data.category, date: data.date };
   if (error) {
     // 같은 순간 두 번 보낸 경우 (이미 저장됨)

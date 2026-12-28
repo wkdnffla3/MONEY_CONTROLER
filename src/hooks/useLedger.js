@@ -12,9 +12,13 @@ import { isMissingFn } from '../lib/household';
 import { fetchAll } from '../lib/fetchAll';
 import { addDays } from '../lib/todoRepeat';
 import { todayStr } from '../lib/format';
+import { clockTime } from '../lib/payText';
 import { canMerge, mergeSetting, sameJson } from '../lib/merge';
 
 export { newId };
+
+// 029 시각 칸: DB는 'HH:MM:SS'(time) → 앱도 'HH:MM:SS', 없으면 null
+const timeOfRow = (v) => (typeof v === 'string' && /^\d{2}:\d{2}:\d{2}/.test(v) ? v.slice(0, 8) : null);
 
 // DB 줄 → 앱 형식 (변경 기록에서 되살릴 때도 씀)
 export const fromRow = (r) => ({
@@ -28,12 +32,13 @@ export const fromRow = (r) => ({
   cardId: r.card_id ?? null,
   inst: Number(r.inst_months) || 1,
   createdAt: Number(r.created_at) || 0,
+  time: timeOfRow(r.tx_time),
 });
 
 // level: 0 = 최신(006까지), 1 = 006 전(태그·카드 칸 없음), 2 = 003 전(member_id 칸도 없음).
 // 없는 칸은 기본값일 때만 빼고 보냄 → 값이 있는 내역은 실패해서 보관됐다가 DB 업데이트 후 올라감
 const hasExtra = (t) => (t.tags && t.tags.length > 0) || !!t.cardId || (t.inst || 1) > 1;
-const toRow = (id, userId, t, level, device) => {
+const toRow = (id, userId, t, level, device, timeCol = true) => {
   const row = {
     id,
     user_id: userId,
@@ -50,6 +55,7 @@ const toRow = (id, userId, t, level, device) => {
     row.card_id = t.cardId ?? null;
     row.inst_months = t.inst || 1;
   }
+  if (timeCol) row.tx_time = t.time ?? null; // 029 전(칸 없음)이면 빼고 보냄 — 029가 입력한 순간으로 채움
   if (device) row.device_id = device; // 007 적용 후: 어느 기기에서 입력했는지 (알림에서 내 기기 제외용)
   return row;
 };
@@ -136,7 +142,7 @@ const withTimeout = (promise, ms) => Promise.race([
 // 다른 기기가 먼저 고쳤다는 서버 오류 (설정 저장 함수 save_setting)
 const isVersionConflict = (e) => !!e && (String(e.code) === 'LV409' || /version_conflict/.test(String(e.message || '')));
 // 서버 줄과 보내려던 내용이 같은지 (같으면 "내가 이미 올린 것"이 응답만 못 받은 경우 → 성공으로 봄)
-const TX_SAME_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'member_id', 'tags', 'card_id', 'inst_months', 'created_at'];
+const TX_SAME_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'member_id', 'tags', 'card_id', 'inst_months', 'created_at', 'tx_time'];
 const ITEM_SAME_KEYS = ['name', 'qty', 'price', 'category', 'member_id', 'memo', 'checked', 'status', 'paid', 'tx_id', 'bought_at', 'created_at'];
 const TODO_SAME_KEYS = ['title', 'memo', 'due', 'member_id', 'done', 'done_at', 'created_at', 'rule', 'pay', 'opts'];
 const norm = (v) => (v === undefined ? null : typeof v === 'number' ? v : (typeof v === 'string' && /^-?\d+$/.test(v) ? Number(v) : v));
@@ -155,6 +161,7 @@ const hasPendingFor = (queue, op) => queue.some((o) => sameTarget(o, op));
  */
 // device_id 칸이 없다는(007 전) 오류인지
 const isDeviceColError = (e) => isSchemaError(e) && /device_id/.test(String(e?.message || ''));
+const isTimeColError = (e) => isSchemaError(e) && /tx_time/.test(String(e?.message || ''));
 // 실시간으로 받은 변경 중 알림 대상(다른 기기에서 새로 추가한 내역·물품)만 골라냄
 const remoteInsert = (table, payload) => {
   if (payload?.eventType !== 'INSERT' || !payload.new || typeof payload.new.id !== 'string') return null;
@@ -182,6 +189,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
   // (수정 창을 연 순간엔 앞 저장이 아직 안 올라가 옛 버전을 봤어도, 그 사이 올라간 게 내 것이면 이어서 계산)
   const ownMoves = useRef(new Map());
   const deviceColRef = useRef(true); // device_id 칸이 있는지 (없으면 빼고 보냄)
+  const timeColRef = useRef(true);   // 029 tx_time 칸이 있는지 (없으면 빼고 보냄)
   const renameFnRef = useRef(true);     // 013(rename_category 함수) 있는지. 없다고 확인되면 false
   const recurBlockedRef = useRef(false); // 반복 내역 51개 이상이 015 전 DB(50개 제한)에 걸려 보관 중인지
   const memoBlockedRef = useRef(false); // 긴 메모가 예전 DB 제한에 걸려 보관 중인지 (011 안내)
@@ -251,13 +259,18 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     const seq = ++loadSeq.current;
     const startedAt = Date.now();
     setStatus((s) => (s === 'ok' ? 'ok' : 'loading'));
-    let txRes, stRes, itRes, todoRes, checkRes, txLevel = 0, setLevel = 0, noItemsTable = false, noDeviceCol = false;
+    let txRes, stRes, itRes, todoRes, checkRes, txLevel = 0, setLevel = 0, noItemsTable = false, noDeviceCol = false, noTimeCol = false;
     try {
       // 내역: member_id 칸이 없으면(003 전) 예전 칸만으로
       const loadTx = async () => {
         let r;
+        const ver = verRef.current ? ',version' : '';
+        // 029(시각 칸)는 최신 칸 묶음과 함께 먼저 시도
+        r = await fetchAll(() => supabase.from('transactions').select(TX_COL_SETS[0] + ',tx_time' + ver));
+        if (!isSchemaError(r.error)) return r;
+        noTimeCol = true;
         for (let i = 0; i < TX_COL_SETS.length; i += 1) {
-          r = await fetchAll(() => supabase.from('transactions').select(TX_COL_SETS[i] + (verRef.current ? ',version' : '')));
+          r = await fetchAll(() => supabase.from('transactions').select(TX_COL_SETS[i] + ver));
           if (!isSchemaError(r.error)) { txLevel = i; return r; }
         }
         return r;
@@ -326,6 +339,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       return;
     }
     legacyRef.current = txLevel;
+    timeColRef.current = !noTimeCol;
     // 아직 실행하지 않은 DB 업데이트 중 가장 앞 번호 (예: '006')
     const need = [
       txLevel === 2 ? '003' : txLevel === 1 ? '006' : null,
@@ -336,6 +350,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       recurBlockedRef.current ? '015' : null,
       renameFnRef.current ? null : '013',
       verRef.current === false ? '017' : null, // 버전 확인(동시에 고칠 때 덮어쓰기 방지) — 없어도 예전처럼 동작
+      noTimeCol ? '029' : null, // 내역 시각 — 없어도 날짜만으로 저장
     ].filter(Boolean).sort()[0] || null;
     if (noDeviceCol) deviceColRef.current = false;
     setSchemaNeed(need);
@@ -391,7 +406,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
       if (checked && (isTodo || op.kind === 'upsert' || op.kind === 'item' || op.kind === 'delete' || op.kind === 'itemDel')) {
         const isTx = op.kind === 'upsert' || op.kind === 'delete';
         const table = isTx ? 'transactions' : isTodo ? 'todos' : 'shopping_items';
-        const cols = isTx ? TX_COL_SETS[legacyRef.current] : isTodo ? todoCols(todoMiss.current) : ITEM_COLS;
+        const cols = isTx ? TX_COL_SETS[legacyRef.current] + (timeColRef.current ? ',tx_time' : '') : isTodo ? todoCols(todoMiss.current) : ITEM_COLS;
         const keys = isTx ? TX_SAME_KEYS : isTodo ? TODO_SAME_KEYS : ITEM_SAME_KEYS;
         const fetchRow = async () => {
           const r = await withTimeout(Promise.resolve(supabase.from(table).select(`${cols},version`).eq('id', op.id)), SEND_TIMEOUT_MS);
@@ -406,7 +421,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
           if (f.error) return f;
           return f.row ? { conflict: 'changed', row: f.row } : { error: null, version: null };
         }
-        const row = isTx ? toRow(op.id, userId, op.data, legacyRef.current, device)
+        const row = isTx ? toRow(op.id, userId, op.data, legacyRef.current, device, timeColRef.current)
           : isTodo ? toTodoRow(op.id, userId, op.data, todoMiss.current) : toItemRow(op.id, userId, op.data, device);
         if (op.base === null) {
           const r = await withTimeout(Promise.resolve(supabase.from(table).insert(row).select('version')), SEND_TIMEOUT_MS);
@@ -453,7 +468,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         } else return r;
       }
       let req;
-      if (op.kind === 'upsert') req = supabase.from('transactions').upsert(toRow(op.id, userId, op.data, legacyRef.current, device));
+      if (op.kind === 'upsert') req = supabase.from('transactions').upsert(toRow(op.id, userId, op.data, legacyRef.current, device, timeColRef.current));
       else if (op.kind === 'delete') req = supabase.from('transactions').delete().eq('id', op.id);
       else if (op.kind === 'item') req = supabase.from('shopping_items').upsert(toItemRow(op.id, userId, op.data, device));
       else if (op.kind === 'itemDel') req = supabase.from('shopping_items').delete().eq('id', op.id);
@@ -531,6 +546,13 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
         if (e) {
           // device_id 칸만 없는 거면(007 전) 그 칸을 빼고 바로 다시 보냄 — 알림만 덜 정확해질 뿐 저장엔 문제없음
           if (isDeviceColError(e) && deviceColRef.current) { deviceColRef.current = false; continue; }
+          // tx_time 칸만 없는 거면(029 전) 시각을 빼고 다시 보냄 — 029를 실행하면 입력한 순간으로 채워짐
+          if (isTimeColError(e) && timeColRef.current) {
+            timeColRef.current = false;
+            setSchemaNeed((n) => (!n || n > '029' ? '029' : n));
+            setSchemaOutdated(true);
+            continue;
+          }
           // 반복 내역 51개 이상인데 015 전 DB(50개 제한) → 버리지 않고 보관, 015 실행 안내
           if (op.kind === 'recurring' && Array.isArray(op.value) && op.value.length > 50 && String(e.code) === '23514') {
             recurBlockedRef.current = true;
@@ -672,6 +694,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     serverRef.current = cache || EMPTY_STATE;
     legacyRef.current = 0;
     deviceColRef.current = true;
+    timeColRef.current = true;
     setSchemaOutdated(false);
     setServer(serverRef.current);
     memQueue.current = readQueue(userId);
@@ -986,7 +1009,7 @@ export function useLedger(userId, { onRemote, accountId, onForbidden, onConflict
     const v = viewRef.current;
     const items = itemIds.map((id) => (v.items[id] ? { id, ...v.items[id] } : null)).filter((i) => i && i.status === 'todo');
     if (!items.length) return Promise.resolve({ synced: true, count: 0 });
-    const plan = planPurchase(items, { purchaseId: newId(), ...opts });
+    const plan = planPurchase(items, { purchaseId: newId(), time: clockTime(), ...opts });
     const strip = ({ id: _omit, ...rest }) => rest;
     const ops = [
       ...plan.txs.map(({ id, data }) => ({ opId: newId(), kind: 'upsert', id, data })),

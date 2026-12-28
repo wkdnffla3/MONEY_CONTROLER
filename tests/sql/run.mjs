@@ -71,6 +71,9 @@ const SUITES = [
   { name: 'todo-options', files: [schema, noExt('009_report_schedule.sql'), noExt('028_todo_alarm_schedule.sql'), 'todo-options.test.sql'], vars: { migration: mig('027_todo_options.sql'), mig028: noExt('028_todo_alarm_schedule.sql') } },
   // 이미 쓰던 DB(011 전)에 023 → 027 을 덧붙인 경우
   { name: 'todo-options-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), ...['023_todos.sql', '024_todo_repeat.sql', '025_todo_pay_backup.sql', '027_todo_options.sql'].map(mig), noExt('009_report_schedule.sql'), noExt('028_todo_alarm_schedule.sql'), 'todo-options.test.sql'], vars: { migration: mig('027_todo_options.sql'), mig028: noExt('028_todo_alarm_schedule.sql') } },
+  { name: 'tx-time', files: [schema, 'tx-time.test.sql'], vars: { migration: mig('029_tx_time.sql') } },
+  // 이미 쓰던 DB(011 전)에 011 → 017 → 029 를 차례로 실행한 경우
+  { name: 'tx-time-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), ...['011_memo_200.sql', '012_push_endpoint_hosts.sql', '013_rename_category.sql', '014_restore_backup.sql', '015_recurring_100.sql', '016_delete_account.sql', '017_versions.sql', '029_tx_time.sql'].map(mig), 'tx-time.test.sql'], vars: { migration: mig('029_tx_time.sql') } },
   { name: 'card-due', files: [schema, noExt('009_report_schedule.sql'), noExt('018_card_due_schedule.sql'), 'card-due.test.sql'], vars: { migration: noExt('018_card_due_schedule.sql') } },
 ];
 

@@ -46,7 +46,7 @@ src/
 public/sw.js             서비스워커: 화면 network-first, 빌드 파일 cache-first(설치 때 나뉜 화면 파일까지 import를 따라가 모두 저장), push / notificationclick
 src/lib/lazyScreens.js   첫 화면에 필요 없는 화면 목록(React.lazy) + 한가할 때 미리 받기
 src/components/ScreenBoundary.jsx  나뉜 화면 불러오는 중 표시 / 실패 시 "새 버전·새로고침" 안내
-supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~025, 027 내용 포함 · 009·018·026·028 예약은 따로)
+supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~025, 027, 029 내용 포함 · 009·018·026·028 예약은 따로)
 supabase/00N_*.sql       기존 DB용 업데이트 (번호 순서대로, 여러 번 실행해도 안전하게 작성)
 supabase/functions/push-notify/index.ts   웹 푸시 발송 Edge Function (Deno)
 supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 저장 Edge Function (연결 키 x-pay-token, --no-verify-jwt)
@@ -125,10 +125,11 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 | 할 일 추가 설정 (027·028) | `todos.opts`(jsonb, `isValidTodoOpts`) `{ goal, at, before, turn, ex, by }`. **목표** `goal` week/month: `due` = 그 주 일요일/말일(`goalEnd`), 반복과 함께 못 씀. **끝낸 날부터** `rule.after`: `due` 가 곧 다음 차례, 완료·건너뛰기 = 오늘 날짜로 기록 + `rolled`(`rule.prev` 로 되돌리기 `unrolled`). **번갈아** `turn`: 차례 번호(`occIndex`, 시작일·`from` 부터)로 정함, after 는 `turn[0]`·완료 때 돌림, 다시 셀 때 `keepTurn`. **이번 것만** `ex[원래 날짜]`(20개): 기록 ID는 늘 원래 날짜(`occ`), 화면 날짜는 `due`. 날짜·내용은 `occurrencesOn`·`occView`·`pending` 으로 읽기(`isOn` 은 규칙만). 담당 필터는 할 일이 아니라 **줄**마다. **달성률** `achievement`(오늘 전 + 끝낸 것). **시각 알림** `_shared/todoAlarm.js` `dueAlarms`(15분까지 늦게): cron 5분 → `TODO_AT` → `todo_push_log` 에 먼저 적어 한 번만. 앱은 30초마다(`alertSeen` `at:<key>`). **담당 알림** `newAssignees`(`opts.by` = 저장한 사람은 제외): DB 트리거 `notify_todo_assign` → `TODO_ASSIGN`, `prefs.todoMe` 가 그 사람인 기기만. 복원(`ledger.skip_log`)은 알리지 않음. 027 전이면 `by` 만 있는 것은 빼고 저장(`needsOpts`), 나머지는 보관 |
 | 할 일과 가계부 (025) | 납부일 함께 보기: `lib/todoMoney.js`(카드 청구일, 오늘 이후·아직 기록 전인 반복 지출), 일·주·월 보기에 보기만, 개수에 안 들어감, 기기별 `ledger.todoMoney`. 완료하면 기록: `todos.pay` `{ amount(0=그때 입력), category, cardId? }` → 완료를 먼저 저장한 뒤 채워진 지출창(저장은 사람이), 내역 ID 고정 `payTxIdOf` = `todo-<할 일ID>[-<날짜>]` → 이미 있으면 다시 열지 않음. 없는 칸(rule·pay)은 `todoMiss`로 하나씩 빼고 다시 보냄 |
 | 게시판 (021) | 온라인 전용(보낼 목록 안 거침, 백업·변경 기록 제외). `useBoard`: 글 전체는 게시판을 열었을 때만 `fetchAll`, 그 밖엔 테이블이 있는지 한 줄만 조회해 있으면 실시간 구독(021 전이면 구독 안 함). 서버 저장 뒤 화면 반영 → 실패하면 쓴 글이 입력칸에 남음, ID는 클라이언트가 만들어 다시 눌러도 하나(23505면 update). 글·의견 수정·삭제는 쓴 사람만(RLS `author = auth.uid()`), 고칠 수 있는 칸은 title·body만(칸 권한), 시각은 트리거 `board_stamp`. 주제 삭제 시 의견도 삭제(FK cascade, `(post_id, user_id)`로 같은 가계부만). 쓴 사람 이름은 댓글과 같음(`App.commentAuthor`, push-notify `AUTHORED`). 실시간 UPDATE는 바뀌지 않은 긴 칸이 null로 올 수 있어 `upsertRow`가 값 있는 칸만 덮어씀. 알림 종류 `board`(앱 안 배너 + 웹훅 `board_posts`·`board_comments`를 추가하면 푸시), 누르면 `/#board/<글ID>`. 선택 업데이트(schemaNeed 대상 아님, `BoardPage`가 안내). 게시판에선 FAB 없음(목록 위 "새 주제") |
+| 내역 시각 (029) | 날짜(`date`)는 그대로 두고 시각만 따로 `tx_time`(time(0), 앱은 `time` 'HH:MM:SS' 또는 null, 검사 `isTimeStr`). 새 내역 입력 창은 지금 시각이 1초마다 흘러가다가 사람이 고치면 멈춤, 안 고쳤으면 저장하는 순간의 시각(`clockTime`). 수정 창은 그 내역 시각(지우면 null). 결제 문자는 `parsePayText` `time`(14:23 → 14:23:00), 없으면 저장하는 시각(`payTxData` `nowTime`, pay-save는 알림 시각·기기 시간대). 즐겨찾기 바로 저장·장보기 결제는 지금 시각, **반복 내역은 시각 없음**(기기마다 같은 내용이어야 함). 목록은 시:분(`.tx-time`), 같은 날은 시각 늦은 순 → 시각 없는 것 → 입력 순. CSV는 시각이 하나라도 있으면 "시각" 열. 029 전 DB면 `timeColRef` false로 시각만 빼고 저장 + 029 안내(schemaNeed 대상), pay-save도 칸 없음 오류면 빼고 다시. 029가 예전 내역을 입력한 순간(`created_at`, 한국 시간)으로 채움(변경 기록·버전 트리거를 잠시 끄고) |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
 ### 4.4 전체 백업·복원
-- 백업 파일(JSON, `format: 'ledger-backup'`, `version: 3` — 2에서 할 일 `todos`·`todoChecks`, 3에서 할 일 `opts` 추가, 1·2도 읽음. 027 전 DB에 opts 가 있는 백업을 복원하면 할 일만 빼고 `need027`)은 이 기기 화면 기준(보관 목록 반영) 내역·장보기·할 일·설정 전체. 할 일은 맨 뒤에 `restore_todos`(025)로 300건씩, 025 전이면 나머지를 복원한 뒤 `need025` 안내. 계정 ID는 넣지 않고 가계부 ID만. 댓글·게시판·변경 기록은 제외. 형식을 바꾸면 `version`을 올리고 `parseBackup`이 예전 버전도 읽게 한다.
+- 백업 파일(JSON, `format: 'ledger-backup'`, `version: 4` — 2에서 할 일 `todos`·`todoChecks`, 3에서 할 일 `opts`, 4에서 내역 `time` 추가, 1~3도 읽음. 시각 없는 예전 백업은 시각을 비교하지 않고, 복원해도 새 줄은 입력한 순간·덮어쓰기는 지금 시각 유지. 027 전 DB에 opts 가 있는 백업을 복원하면 할 일만 빼고 `need027`)은 이 기기 화면 기준(보관 목록 반영) 내역·장보기·할 일·설정 전체. 할 일은 맨 뒤에 `restore_todos`(025)로 300건씩, 025 전이면 나머지를 복원한 뒤 `need025` 안내. 계정 ID는 넣지 않고 가계부 ID만. 댓글·게시판·변경 기록은 제외. 형식을 바꾸면 `version`을 올리고 `parseBackup`이 예전 버전도 읽게 한다.
 - 복원 파일은 신뢰하지 않는다: `parseBackup`이 줄마다 `isValidTx`/`isValidItem`/`SETTINGS[k].valid`로 검사하고 알려진 칸만 남긴다.
 - 내역·장보기는 보관 목록을 거치지 않고 `restoreBackup`이 `restore_backup` RPC로 300건씩 보낸다(온라인 전용, 다시 눌러도 같은 결과). 설정은 보관 목록으로.
 - "빠진 것만"(기본)은 없는 ID만 추가, 설정은 빠진 항목만 더함(예산은 0일 때만). "덮어쓰기"는 내용이 다른 줄·설정을 백업 값으로.
@@ -153,6 +154,7 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 | 007_notifications | `device_id`, `push_subscriptions` | 006 |
 | 008_sharing_favorites | 공유(참여자·초대·RLS 변경·함수), `favorites`, 푸시 구독 `account_id` | 007 |
 | 009_report_schedule | 리포트 예약 (선택, 프로젝트ID·비밀 값을 채워서 실행) | 008, 함수 배포 |
+| 029_tx_time | 내역 시각 `transactions.tx_time`(time(0)) + 예전 내역을 `created_at`(한국 시간)으로 채움(변경 기록·버전 트리거 잠시 끔) + `restore_backup`에 `tx_time` 추가 | 014·017 |
 | 028_todo_alarm_schedule | 시각 푸시 예약(선택) `send_todo_alarms()` + cron `ledger-todo-at` 5분(알릴 만한 할 일과 푸시 기기가 있을 때만 호출), 담당 푸시 트리거. schema.sql 에는 넣지 않음 | 009·027, 함수 재배포 |
 | 027_todo_options | `todos.opts`, `todo_push_log`(service_role 전용), `restore_todos` 에 opts 추가(025를 다시 실행하면 027도 다시 실행해야 함). 선택(schemaNeed 대상 아님, `TodoPage`가 안내) | 025 |
 | 026_todo_push_schedule | 할 일 아침 푸시 예약 (선택) `send_todo_push()` + cron `ledger-todo` 매시. 018처럼 009의 Vault 값을 씀, schema.sql 에는 넣지 않음 | 009·023, 함수 재배포 |
@@ -184,7 +186,7 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 - `tests/unit`: 순수 함수.
 - `tests/edge`: Edge Function을 esbuild로 묶어 Node에서 가짜 web-push·DB로 실행.
 - `tests/e2e`: `src/`를 esbuild로 묶되 `@supabase/supabase-js`만 `fake-supabase.js`로 바꾼 앱을 Playwright(크로미움)로 조작. 화면 구성, 메모·링크·자정, 오프라인·재전송·중복 방지, 카테고리 이름 변경, 011 전 DB 보관, 공유 참여, 댓글, 게시판, 할 일, 변경 기록·되살리기, 서비스 워커 오프라인.
-- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020)·게시판(021·022)·할 일(023·024·025·026).
+- `tests/sql`: 테스트마다 빈 DB에 `supabase-shim.sql`(역할, `auth.uid()`, Vault·pg_cron·pg_net 흉내) → `schema.sql` → 테스트. 보안·공유·기록·되살리기·메모 200·011 업그레이드·푸시 주소 제한(012)·이름 일괄 변경(013)·백업 복원(014)·반복 100개(015)·회원 탈퇴(016)·버전 확인(017)·리포트 예약·카드 결제일 예약(018)·저축 목표(019)·자동 저장 연결 기기(020)·게시판(021·022)·할 일(023·024·025·026)·내역 시각(029).
 - 바꿀 때 같이 고칠 것: 새 DB 칸·테이블 → `fake-supabase.js`의 `MISSING`/`tableMissing`와 SQL 테스트. 화면 문구·클래스 이름 → e2e 선택자. 새 마이그레이션 → `run.mjs`의 `SUITES`.
 - **아직 실제 Supabase 클라우드 위에서의 통합 점검은 자동화하지 않았다.** 크게 바꾼 뒤에는 `docs/integration-checklist.md`(계정 두 개·기기 두 대로 공유·댓글·푸시·오프라인 입력 등)를 직접 확인하길 권한다. 새 기능을 만들면 이 체크리스트에도 확인 항목을 추가한다.
 

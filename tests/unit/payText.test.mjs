@@ -7,7 +7,7 @@ const today = new Date(2026, 10, 28); // 2026-11-28
 
 test('신한: 한 줄 문자', () => {
   const r = parsePayText('[Web발신]\n신한카드(1234)승인 홍*동 12,000원(일시불)11/27 14:23 스타벅스 누적123,456원', today);
-  assert.deepEqual(r, { ok: true, amount: 12000, date: '2026-11-27', inst: 1, merchant: '스타벅스', cardHint: '신한', cancel: false });
+  assert.deepEqual(r, { ok: true, amount: 12000, date: '2026-11-27', time: '14:23:00', inst: 1, merchant: '스타벅스', cardHint: '신한', cancel: false });
 });
 
 test('삼성: 여러 줄, 누적 금액은 건너뜀', () => {
@@ -106,7 +106,9 @@ test('payTxData: 예전 카테고리·카드·할부, 없으면 첫 카테고리
   const cards = [{ id: 'c1', name: '신한카드' }];
   const r = parsePayText('[신한카드] 승인 45,000원 3개월 11/27 14:23 스타벅스', today);
   const d = payTxData(r, { cards, categoryFor: { '스타벅스': '카페' }, expenseCats, memberId: 'm1', today: '2026-11-28', now: 5 });
-  assert.deepEqual(d, { type: 'expense', amount: 45000, category: '카페', memo: '스타벅스', date: '2026-11-27', memberId: 'm1', tags: [], cardId: 'c1', inst: 3, createdAt: 5 });
+  assert.deepEqual(d, { type: 'expense', amount: 45000, category: '카페', memo: '스타벅스', date: '2026-11-27', memberId: 'm1', tags: [], cardId: 'c1', inst: 3, createdAt: 5, time: '14:23:00' });
+  // 문자에 시각이 없으면 저장하는 시각
+  assert.equal(payTxData(parsePayText('신한카드 승인 5,000원 11/27 커피', today), { expenseCats, today: '2026-11-28', nowTime: '08:01:02' }).time, '08:01:02');
   // 지운 카테고리·모르는 카드 → 첫 카테고리, 카드 없음·일시불
   const d2 = payTxData(r, { cards: [], categoryFor: { '스타벅스': '없는것' }, expenseCats, today: '2026-11-28' });
   assert.equal(d2.category, '식비');
@@ -116,4 +118,15 @@ test('payTxData: 예전 카테고리·카드·할부, 없으면 첫 카테고리
   assert.equal(payTxData(parsePayText('신한카드 승인취소 12,000원', today), { expenseCats }), null);
   assert.equal(payTxData(parsePayText('카드 승인 완료', today), { expenseCats }), null);
   assert.equal(payTxData(r, { expenseCats: [] }), null);
+});
+test('시각: 14:23 → 14:23:00, 초까지 있으면 그대로, 없으면 null, clockTime 은 시간대 기준', async () => {
+  assert.equal(parsePayText('신한카드 승인 5,000원 11/27 09:05:07 편의점', today).time, '09:05:07');
+  assert.equal(parsePayText('삼성 승인 5,000원 11/27 9:05 편의점', today).time, '09:05:00');
+  assert.equal(parsePayText('삼성 승인 5,000원 11/27 편의점', today).time, null);
+  assert.equal(parsePayText('삼성 승인 5,000원 11/27 25:10 편의점', today).time, null);
+  const { clockTime } = await import('../../src/lib/payText.js');
+  const d = new Date(Date.UTC(2026, 11, 28, 15, 4, 5));
+  assert.equal(clockTime(d, 'Asia/Seoul'), '00:04:05');
+  assert.equal(clockTime(d, 'UTC'), '15:04:05');
+  assert.match(clockTime(), /^\d{2}:\d{2}:\d{2}$/);
 });

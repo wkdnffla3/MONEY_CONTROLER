@@ -198,6 +198,11 @@ console.log('analysis unit tests: all passed');
   const csv = buildTxCsv(rows, { cards: [{ id: 'k1', name: '삼성' }] }).split('\r\n');
   assert.equal(csv[1], "2026-11-01,지출,쇼핑,600000,'=SUM(A1),현금·기타,,");
   assert.equal(csv[2], '2026-11-02,지출,쇼핑,300000,,삼성,3개월,');
+  // 시각이 하나라도 있으면 날짜 옆에 시각 열 (없는 내역은 빈칸)
+  const t2 = buildTxCsv([{ ...rows[1], time: '14:23:05' }, { ...rows[0], cardId: null }]).split('\r\n');
+  assert.equal(t2[0].replace(/^\uFEFF/, '').split(',').slice(0, 3).join(','), '날짜,시각,구분');
+  assert.equal(t2[1].split(',').slice(0, 3).join(','), '2026-11-02,14:23:05,지출');
+  assert.equal(t2[2].split(',').slice(0, 3).join(','), '2026-11-01,,지출');
   console.log('csv unit tests: all passed');
 }
 

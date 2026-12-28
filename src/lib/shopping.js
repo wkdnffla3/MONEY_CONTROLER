@@ -44,7 +44,7 @@ export function defaultMemo(items) {
  * 반환: { txs:[{id,data}], items:[{id,data}] }
  */
 export function planPurchase(items, opts) {
-  const { purchaseId, mode, date, now = Date.now() } = opts;
+  const { purchaseId, mode, date, now = Date.now(), time = null } = opts; // time: 결제한 시각 'HH:MM:SS'
   const txs = [];
   const updated = [];
   if (mode === 'combined') {
@@ -53,7 +53,7 @@ export function planPurchase(items, opts) {
       id: txId,
       data: {
         type: 'expense', amount: opts.total, category: opts.category,
-        memo: (opts.memo || defaultMemo(items)).slice(0, MAX_MEMO), date, memberId: opts.memberId ?? null, createdAt: now,
+        memo: (opts.memo || defaultMemo(items)).slice(0, MAX_MEMO), date, memberId: opts.memberId ?? null, createdAt: now, time,
         cardId: opts.cardId ?? null, inst: 1, // 결제 카드 (일시불)
       },
     });
@@ -72,7 +72,7 @@ export function planPurchase(items, opts) {
         data: {
           type: 'expense', amount, category: i.category,
           memo: `장보기: ${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`.slice(0, MAX_MEMO), date,
-          memberId: i.memberId ?? opts.memberId ?? null, createdAt: now + k,
+          memberId: i.memberId ?? opts.memberId ?? null, createdAt: now + k, time,
           cardId: opts.cardId ?? null, inst: 1,
         },
       });

@@ -2,17 +2,17 @@
 //  - 백업 파일: 가계부 내역·장보기·설정 전체를 JSON 하나로 (이 기기 화면 기준, 오프라인에서도 받을 수 있음)
 //  - 복원: 파일을 검사 → 무엇이 바뀌는지 미리 보여 주고 → 내역·장보기는 DB 함수(014)로 300건씩, 설정은 보관 목록으로
 //  - 댓글·변경 기록은 포함하지 않음
-import { isValidItem, isValidTodo, isValidTodoCheck, isValidTx, SETTINGS } from './outbox.js';
+import { isTimeStr, isValidItem, isValidTodo, isValidTodoCheck, isValidTx, SETTINGS } from './outbox.js';
 import { checkId } from './todoRepeat.js';
 import { DEFAULT_CATEGORIES } from './categories.js';
 import { sameJson } from './merge.js';
 
 export const BACKUP_FORMAT = 'ledger-backup';
-export const BACKUP_VERSION = 3; // 2: 할 일(todos)·반복 기록(todoChecks) 추가, 3: 할 일 추가 설정(opts)
+export const BACKUP_VERSION = 4; // 2: 할 일(todos)·반복 기록(todoChecks) 추가, 3: 할 일 추가 설정(opts), 4: 내역 시각(time)
 export const MAX_BACKUP_BYTES = 30 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const SETTING_KEYS = Object.keys(SETTINGS);
-const TX_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'memberId', 'tags', 'cardId', 'inst', 'createdAt'];
+const TX_KEYS = ['type', 'amount', 'category', 'memo', 'date', 'memberId', 'tags', 'cardId', 'inst', 'createdAt', 'time'];
 const ITEM_KEYS = ['name', 'qty', 'price', 'category', 'memberId', 'memo', 'checked', 'status', 'paid', 'txId', 'boughtAt', 'createdAt'];
 const TODO_KEYS = ['title', 'memo', 'due', 'memberId', 'done', 'doneAt', 'createdAt', 'rule', 'pay', 'opts'];
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
@@ -22,7 +22,7 @@ const pad = (n) => String(n).padStart(2, '0');
 export function buildBackup(view, { ledgerId, exportedAt = new Date() } = {}) {
   const transactions = Object.entries(view.tx || {})
     .map(([id, t]) => ({ id, ...normTx(t) }))
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt));
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : a.createdAt - b.createdAt));
   const items = Object.entries(view.items || {}).map(([id, i]) => ({ id, ...normItem(i) }));
   const todos = Object.entries(view.todos || {}).map(([id, t]) => ({ id, ...normTodo(t) }));
   const todoChecks = Object.values(view.todoChecks || {}).filter((c) => view.todos?.[c.todoId]).map(normCheck);
@@ -49,6 +49,7 @@ function normTx(t) {
     type: t.type, amount: t.amount, category: t.category, memo: t.memo || '', date: t.date,
     memberId: t.memberId ?? null, tags: Array.isArray(t.tags) ? t.tags : [], cardId: t.cardId ?? null,
     inst: Number.isInteger(t.inst) ? t.inst : 1, createdAt: Number.isSafeInteger(t.createdAt) && t.createdAt >= 0 ? t.createdAt : 0,
+    time: isTimeStr(t.time) ? t.time : null,
   };
 }
 function normItem(i) {
@@ -151,7 +152,9 @@ export function planRestore(backup, current, { overwrite = false, sameLedger = t
     const id = txIdMap.get(oldId);
     const cur = current.tx?.[id];
     if (!cur) { count.txNew += 1; tx.push([id, data]); continue; }
-    if (sameJson(normTx(cur), data)) { count.txSame += 1; continue; }
+    // 시각이 없는 예전 백업(3 이하)은 시각을 비교하지 않음 (복원해도 지금 시각을 그대로 둠)
+    const curN = normTx(cur);
+    if (sameJson(data.time == null ? { ...curN, time: null } : curN, data)) { count.txSame += 1; continue; }
     count.txChanged += 1;
     if (overwrite) tx.push([id, data]);
   }

@@ -18,6 +18,7 @@ const TX_FIELDS = [
   ['category', '카테고리'],
   ['memo', '메모', (v) => v || '(없음)'],
   ['date', '날짜'],
+  ['tx_time', '시각', (v) => (v ? String(v).slice(0, 8) : '(없음)')],
   ['member_id', '누가'],
   ['tags', '태그', (v) => (Array.isArray(v) && v.length ? v.map((x) => `#${x}`).join(' ') : '(없음)')],
   ['card_id', '결제수단'],
@@ -49,7 +50,7 @@ export function describe(e, ctx) {
     if (e.action === 'delete') {
       return { who, verb: `${kind} 삭제`, summary, date: row.date, diffs: [], restore: ctx.txExists(e.row_id) ? null : 'restore' };
     }
-    const diffs = TX_FIELDS.filter(([k]) => !same(e.before?.[k], e.after?.[k]))
+    const diffs = TX_FIELDS.filter(([k]) => !same(e.before?.[k] ?? null, e.after?.[k] ?? null)) // 029 전 기록엔 시각 칸이 없음
       .map(([k, label, f]) => ({ label, from: fmtField(k, f, e.before?.[k]), to: fmtField(k, f, e.after?.[k]) }));
     if (!diffs.length) return null;
     return { who, verb: `${kind} 수정`, summary, date: row.date, diffs, restore: ctx.txExists(e.row_id) ? 'revert' : null };
