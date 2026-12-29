@@ -1,5 +1,7 @@
 # 테스트
 
+> 웹앱과 코틀린 앱(`android-native/`)의 규칙 비교: `npm run test:native` (`tests/native/golden.mjs`, 안내 `docs/android-native-app.md`)
+
 실제 Supabase·비밀 키 없이 돌아가요. 브라우저 테스트는 **가짜 Supabase**, SQL 테스트는 **로컬 Postgres**를 씁니다.
 
 | 명령 | 내용 | 필요한 것 |

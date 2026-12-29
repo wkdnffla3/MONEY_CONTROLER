@@ -1,0 +1,10 @@
+// 가계부 안드로이드 전용 앱 (코틀린 + Jetpack Compose). 기존 앱(android/)과는 별도 프로젝트
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'ledger-native'
+include ':app'

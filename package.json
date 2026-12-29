@@ -12,7 +12,8 @@
     "test:sql": "node tests/sql/run.mjs",
     "test:e2e": "node tests/e2e/build.mjs && node --test --test-concurrency=2 \"tests/e2e/*.e2e.test.mjs\"",
     "test:e2e:setup": "playwright install --with-deps chromium",
-    "test:all": "npm test && npm run test:edge && npm run test:e2e && npm run test:sql"
+    "test:native": "node tests/native/golden.mjs",
+    "test:all": "npm test && npm run test:native && npm run test:edge && npm run test:e2e && npm run test:sql"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

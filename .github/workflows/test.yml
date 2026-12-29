@@ -23,7 +23,20 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run test:edge
+      - run: npm run test:native   # 웹앱 규칙이 코틀린 앱의 비교 자료와 같은지
       - run: npm run build   # 실제 배포 빌드가 깨지지 않는지
+
+  android-native:
+    name: 안드로이드 전용 앱 (코틀린)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: bash android-native/gradlew -p android-native testDebugUnitTest assembleDebug
 
   e2e:
     name: 브라우저 (Playwright)

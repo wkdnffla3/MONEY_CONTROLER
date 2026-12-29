@@ -18,3 +18,13 @@ android/*.iml
 android/app/release
 *.jks
 *.keystore
+
+# android-native
+android-native/.gradle
+android-native/.kotlin
+android-native/build
+android-native/app/build
+android-native/local.properties
+android-native/ledger.properties
+android-native/keystore.properties
+android-native/.idea

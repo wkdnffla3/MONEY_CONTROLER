@@ -22,6 +22,7 @@ npm test             # 단위 테스트 (tests/unit, node만으로 실행)
 npm run test:edge    # push-notify·pay-save Edge Function (가짜 web-push·DB)
 npm run test:e2e     # 브라우저 테스트 (가짜 Supabase + Playwright 크로미움, 처음 한 번 npm run test:e2e:setup)
 npm run test:sql     # SQL·RLS 테스트 (로컬 Postgres 16 + psql 필요)
+npm run test:native  # 웹앱 규칙 ↔ 코틀린 앱 비교 자료(golden.json) 확인, -- --write 로 다시 만들기
 npm run test:all     # 위 전부
 node scripts/gen-vapid.mjs   # 웹 푸시 VAPID 키 한 쌍 + 웹훅 비밀 값 예시 출력
 ```
@@ -54,6 +55,7 @@ supabase/functions/_shared/payText.js     결제 문자 읽기 — src/lib/payTe
 supabase/functions/_shared/notifyMessage.js  알림·리포트 문구 — 앱과 함수가 같은 파일을 import
 supabase/functions/_shared/alerts.js  예산 초과·카드 결제일 계산과 문구 + 카드 청구 기본 계산(src/lib/cards.js가 다시 내보냄) — 앱과 함수 공용
 android/                  안드로이드 앱 (웹앱을 감싸는 TWA + 카드 알림 읽기). 안내: docs/android-app.md
+android-native/           안드로이드 전용 앱 (코틀린·Compose, 앱 ID app.moneyc.ledger.kt, android/ 와 별도 개발). 안내: docs/android-native-app.md
 scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/standby-server.md
 ```
 
@@ -126,6 +128,7 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 | 할 일과 가계부 (025) | 납부일 함께 보기: `lib/todoMoney.js`(카드 청구일, 오늘 이후·아직 기록 전인 반복 지출), 일·주·월 보기에 보기만, 개수에 안 들어감, 기기별 `ledger.todoMoney`. 완료하면 기록: `todos.pay` `{ amount(0=그때 입력), category, cardId? }` → 완료를 먼저 저장한 뒤 채워진 지출창(저장은 사람이), 내역 ID 고정 `payTxIdOf` = `todo-<할 일ID>[-<날짜>]` → 이미 있으면 다시 열지 않음. 없는 칸(rule·pay)은 `todoMiss`로 하나씩 빼고 다시 보냄 |
 | 게시판 (021) | 온라인 전용(보낼 목록 안 거침, 백업·변경 기록 제외). `useBoard`: 글 전체는 게시판을 열었을 때만 `fetchAll`, 그 밖엔 테이블이 있는지 한 줄만 조회해 있으면 실시간 구독(021 전이면 구독 안 함). 서버 저장 뒤 화면 반영 → 실패하면 쓴 글이 입력칸에 남음, ID는 클라이언트가 만들어 다시 눌러도 하나(23505면 update). 글·의견 수정·삭제는 쓴 사람만(RLS `author = auth.uid()`), 고칠 수 있는 칸은 title·body만(칸 권한), 시각은 트리거 `board_stamp`. 주제 삭제 시 의견도 삭제(FK cascade, `(post_id, user_id)`로 같은 가계부만). 쓴 사람 이름은 댓글과 같음(`App.commentAuthor`, push-notify `AUTHORED`). 실시간 UPDATE는 바뀌지 않은 긴 칸이 null로 올 수 있어 `upsertRow`가 값 있는 칸만 덮어씀. 알림 종류 `board`(앱 안 배너 + 웹훅 `board_posts`·`board_comments`를 추가하면 푸시), 누르면 `/#board/<글ID>`. 선택 업데이트(schemaNeed 대상 아님, `BoardPage`가 안내). 게시판에선 FAB 없음(목록 위 "새 주제") |
 | 내역 시각 (029) | 날짜(`date`)는 그대로 두고 시각만 따로 `tx_time`(time(0), 앱은 `time` 'HH:MM:SS' 또는 null, 검사 `isTimeStr`). 새 내역 입력 창은 지금 시각이 1초마다 흘러가다가 사람이 고치면 멈춤, 안 고쳤으면 저장하는 순간의 시각(`clockTime`). 수정 창은 그 내역 시각(지우면 null). 결제 문자는 `parsePayText` `time`(14:23 → 14:23:00), 없으면 저장하는 시각(`payTxData` `nowTime`, pay-save는 알림 시각·기기 시간대). 즐겨찾기 바로 저장·장보기 결제는 지금 시각, **반복 내역은 시각 없음**(기기마다 같은 내용이어야 함). 목록은 시:분(`.tx-time`), 같은 날은 시각 늦은 순 → 시각 없는 것 → 입력 순. CSV는 시각이 하나라도 있으면 "시각" 열. 029 전 DB면 `timeColRef` false로 시각만 빼고 저장 + 029 안내(schemaNeed 대상), pay-save도 칸 없음 오류면 빼고 다시. 029가 예전 내역을 입력한 순간(`created_at`, 한국 시간)으로 채움(변경 기록·버전 트리거를 잠시 끄고) |
+| 안드로이드 전용 앱 | `android-native/` 코틀린 앱은 기존 앱(`android/`)과 **별도**로 단계별 개발(1 보기 → 2 입력 → 3 즐겨찾기·장보기·반복 → 4 나머지 → 5 푸시). 지금은 1단계: 가계부 데이터는 읽기만, 없는 기능은 웹앱 주소로 엶. 요약·예산·카테고리·내역 목록의 계산·문구를 웹에서 바꾸면 `core/Rules.kt`도 같이 고친다(`npm run test:native`가 알려 줌). 서버 통신은 `data/Backend` 한곳. 목록 설정(반복·즐겨찾기 등)을 저장하게 되면 모르는 칸을 지우지 않고 돌려보낼 것 |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
 ### 4.4 전체 백업·복원

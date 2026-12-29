@@ -1,5 +1,7 @@
 # 안드로이드 앱 (카드 알림으로 가계부 입력)
 
+> 웹앱을 불러오지 않는 코틀린 전용 앱은 따로 있어요 → [android-native-app.md](android-native-app.md)
+
 `android/` 폴더는 **지금 웹앱을 감싸는 안드로이드 앱**이에요.
 화면과 기능은 웹앱(https://moneyc-nine.vercel.app) 그대로이고, 여기에 **카드 앱·문자 알림을 읽는 기능**만 붙였어요.
 
