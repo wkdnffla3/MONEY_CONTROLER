@@ -6,30 +6,37 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
-// 서버 주소와 공개용(anon) 키: android-native/ledger.properties 또는 환경 변수 (깃허브에 올리지 않음).
-// 만들기: node scripts/native-config.mjs
-def cfg = new Properties()
-def cfgFile = rootProject.file('ledger.properties')
-if (cfgFile.exists()) cfgFile.withInputStream { cfg.load(it) }
-def supabaseUrl = (cfg.getProperty('SUPABASE_URL') ?: System.getenv('VITE_SUPABASE_URL') ?: '').trim()
-def supabaseKey = (cfg.getProperty('SUPABASE_ANON_KEY') ?: System.getenv('VITE_SUPABASE_ANON_KEY') ?: '').trim()
+// 서버 주소와 공개용(anon) 키. 두 파일 모두 깃허브에 올리지 않음
+//   live 실제 가계부: android-native/ledger.properties (node scripts/native-config.mjs) 또는 환경 변수
+//   dev  테스트 DB : android-native/ledger-dev.properties
 def ledgerHost = project.property('LEDGER_HOST').toString().trim()
 
 // APK 는 누구나 열어 볼 수 있음 → 관리자 키가 잘못 들어가면 빌드를 멈춤
-if (supabaseKey) {
-    def role = null
-    def parts = supabaseKey.split('\\.')
-    if (parts.length == 3) {
-        role = new JsonSlurper().parseText(new String(Base64.urlDecoder.decode(parts[1]), 'UTF-8')).role
-    } else if (supabaseKey.startsWith('sb_publishable_')) {
-        role = 'anon'
+def readServer = { String fileName, boolean useEnv ->
+    def cfg = new Properties()
+    def f = rootProject.file(fileName)
+    if (f.exists()) f.withInputStream { cfg.load(it) }
+    def value = { String k, String env -> (cfg.getProperty(k) ?: (useEnv ? System.getenv(env) : null) ?: '').trim() }
+    // 대시보드에서 복사한 주소 끝의 /rest/v1/ 은 뗌
+    def url = value('SUPABASE_URL', 'VITE_SUPABASE_URL').replaceFirst('(/rest/v1)?/*$', '')
+    def key = value('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY')
+    if (key) {
+        def role = null
+        def parts = key.split('\\.')
+        if (parts.length == 3) {
+            role = new JsonSlurper().parseText(new String(Base64.urlDecoder.decode(parts[1]), 'UTF-8')).role
+        } else if (key.startsWith('sb_publishable_')) {
+            role = 'anon'
+        }
+        if (role != 'anon') throw new GradleException("${fileName}: SUPABASE_ANON_KEY 가 공개용(anon) 키가 아니에요. 앱에는 anon 키만 넣을 수 있어요.")
     }
-    if (role != 'anon') throw new GradleException('SUPABASE_ANON_KEY 가 공개용(anon) 키가 아니에요. 앱에는 anon 키만 넣을 수 있어요.')
+    if (!(url.isEmpty() || url ==~ /https:\/\/[A-Za-z0-9.-]+/)) throw new GradleException("${fileName}: SUPABASE_URL 은 https://… 주소여야 해요.")
+    if (!(key ==~ /[A-Za-z0-9._-]*/)) throw new GradleException("${fileName}: SUPABASE_ANON_KEY 형식이 맞지 않아요.")
+    return [url: url, key: key]
 }
-if (!(supabaseUrl ==~ /https:\/\/[A-Za-z0-9.-]+/ || supabaseUrl.isEmpty())) {
-    throw new GradleException('SUPABASE_URL 은 https://… 주소여야 해요.')
-}
-if (!(supabaseKey ==~ /[A-Za-z0-9._-]*/)) throw new GradleException('SUPABASE_ANON_KEY 형식이 맞지 않아요.')
+def liveServer = readServer('ledger.properties', true)
+def devServer = readServer('ledger-dev.properties', false)
+if (devServer.url && devServer.url == liveServer.url) throw new GradleException('ledger-dev.properties 에 실제 가계부 주소가 들어 있어요. 테스트 DB 주소로 바꿔 주세요.')
 
 android {
     namespace 'app.moneyc.ledger.kt'
@@ -42,9 +49,27 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1.0'
-        buildConfigField 'String', 'SUPABASE_URL', "\"${supabaseUrl}\""
-        buildConfigField 'String', 'SUPABASE_ANON_KEY', "\"${supabaseKey}\""
-        buildConfigField 'String', 'WEB_URL', "\"https://${ledgerHost}/\""
+    }
+    // 어느 서버에 연결하는지에 따라 앱을 둘로 (앱 ID·이름이 달라 나란히 설치됨)
+    flavorDimensions 'server'
+    productFlavors {
+        dev {
+            dimension 'server'
+            applicationIdSuffix '.dev'
+            resValue 'string', 'app_name', '가계부 테스트DB'
+            buildConfigField 'boolean', 'TEST_DB', 'true'
+            buildConfigField 'String', 'SUPABASE_URL', "\"${devServer.url}\""
+            buildConfigField 'String', 'SUPABASE_ANON_KEY', "\"${devServer.key}\""
+            buildConfigField 'String', 'WEB_URL', '""' // 실제 가계부가 열리면 헷갈리므로 웹앱을 열지 않음
+        }
+        live {
+            dimension 'server'
+            resValue 'string', 'app_name', '가계부 시험'
+            buildConfigField 'boolean', 'TEST_DB', 'false'
+            buildConfigField 'String', 'SUPABASE_URL', "\"${liveServer.url}\""
+            buildConfigField 'String', 'SUPABASE_ANON_KEY', "\"${liveServer.key}\""
+            buildConfigField 'String', 'WEB_URL', "\"https://${ledgerHost}/\""
+        }
     }
     buildTypes {
         release { minifyEnabled false }

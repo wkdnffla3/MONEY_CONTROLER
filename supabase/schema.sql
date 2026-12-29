@@ -1527,3 +1527,16 @@ revoke all on function public.restore_backup(jsonb, jsonb, boolean) from public,
 grant execute on function public.restore_backup(jsonb, jsonb, boolean) to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ===== 030: 테이블 접근 권한 (supabase/030_table_grants.sql 과 같은 내용) =====
+grant select, insert, update, delete on
+  public.transactions, public.settings, public.shopping_items, public.push_subscriptions to authenticated;
+grant select on public.activity_log to authenticated;                    -- 기록은 DB 트리거만 씀
+grant select, insert, delete on public.tx_comments to authenticated;     -- 댓글은 수정 없음
+-- ledger_members·ledger_invites 는 앱이 직접 읽고 쓰지 않음 (함수로만) → authenticated 에 주지 않음
+
+grant all on
+  public.transactions, public.settings, public.shopping_items, public.push_subscriptions, public.activity_log,
+  public.tx_comments, public.ledger_members, public.ledger_invites to service_role;
+
+notify pgrst, 'reload schema';

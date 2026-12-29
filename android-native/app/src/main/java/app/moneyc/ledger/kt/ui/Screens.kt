@@ -385,3 +385,11 @@ private fun MoreScreen(state: UiState.Ready, modifier: Modifier, onSignOut: () -
         title = { Text("로그아웃할까요?") }, text = { Text("이 앱에 저장된 가계부 사본을 지워요. 서버의 내역과 기존 앱의 로그인은 그대로예요.") },
     )
 }
+
+/** 실제 가계부와 헷갈리지 않게, 테스트 DB 에 연결된 앱의 맨 위에 늘 보임 */
+@Composable
+fun TestDbBar() = Text(
+    "테스트 DB · 실제 가계부가 아니에요",
+    Modifier.fillMaxWidth().background(Color(0xFFB8860B)).statusBarsPadding().padding(vertical = 4.dp),
+    color = Color.White, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+)

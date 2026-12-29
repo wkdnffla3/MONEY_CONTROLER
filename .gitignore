@@ -28,3 +28,5 @@ android-native/local.properties
 android-native/ledger.properties
 android-native/keystore.properties
 android-native/.idea
+
+android-native/ledger-dev.properties

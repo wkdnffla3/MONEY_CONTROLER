@@ -47,7 +47,7 @@ src/
 public/sw.js             서비스워커: 화면 network-first, 빌드 파일 cache-first(설치 때 나뉜 화면 파일까지 import를 따라가 모두 저장), push / notificationclick
 src/lib/lazyScreens.js   첫 화면에 필요 없는 화면 목록(React.lazy) + 한가할 때 미리 받기
 src/components/ScreenBoundary.jsx  나뉜 화면 불러오는 중 표시 / 실패 시 "새 버전·새로고침" 안내
-supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~025, 027, 029 내용 포함 · 009·018·026·028 예약은 따로)
+supabase/schema.sql      새 프로젝트용 전체 스키마 (002~017, 019~025, 027, 029, 030 내용 포함 · 009·018·026·028 예약은 따로)
 supabase/00N_*.sql       기존 DB용 업데이트 (번호 순서대로, 여러 번 실행해도 안전하게 작성)
 supabase/functions/push-notify/index.ts   웹 푸시 발송 Edge Function (Deno)
 supabase/functions/pay-save/index.ts      안드로이드 카드 알림 자동 저장 Edge Function (연결 키 x-pay-token, --no-verify-jwt)
@@ -128,7 +128,7 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 | 할 일과 가계부 (025) | 납부일 함께 보기: `lib/todoMoney.js`(카드 청구일, 오늘 이후·아직 기록 전인 반복 지출), 일·주·월 보기에 보기만, 개수에 안 들어감, 기기별 `ledger.todoMoney`. 완료하면 기록: `todos.pay` `{ amount(0=그때 입력), category, cardId? }` → 완료를 먼저 저장한 뒤 채워진 지출창(저장은 사람이), 내역 ID 고정 `payTxIdOf` = `todo-<할 일ID>[-<날짜>]` → 이미 있으면 다시 열지 않음. 없는 칸(rule·pay)은 `todoMiss`로 하나씩 빼고 다시 보냄 |
 | 게시판 (021) | 온라인 전용(보낼 목록 안 거침, 백업·변경 기록 제외). `useBoard`: 글 전체는 게시판을 열었을 때만 `fetchAll`, 그 밖엔 테이블이 있는지 한 줄만 조회해 있으면 실시간 구독(021 전이면 구독 안 함). 서버 저장 뒤 화면 반영 → 실패하면 쓴 글이 입력칸에 남음, ID는 클라이언트가 만들어 다시 눌러도 하나(23505면 update). 글·의견 수정·삭제는 쓴 사람만(RLS `author = auth.uid()`), 고칠 수 있는 칸은 title·body만(칸 권한), 시각은 트리거 `board_stamp`. 주제 삭제 시 의견도 삭제(FK cascade, `(post_id, user_id)`로 같은 가계부만). 쓴 사람 이름은 댓글과 같음(`App.commentAuthor`, push-notify `AUTHORED`). 실시간 UPDATE는 바뀌지 않은 긴 칸이 null로 올 수 있어 `upsertRow`가 값 있는 칸만 덮어씀. 알림 종류 `board`(앱 안 배너 + 웹훅 `board_posts`·`board_comments`를 추가하면 푸시), 누르면 `/#board/<글ID>`. 선택 업데이트(schemaNeed 대상 아님, `BoardPage`가 안내). 게시판에선 FAB 없음(목록 위 "새 주제") |
 | 내역 시각 (029) | 날짜(`date`)는 그대로 두고 시각만 따로 `tx_time`(time(0), 앱은 `time` 'HH:MM:SS' 또는 null, 검사 `isTimeStr`). 새 내역 입력 창은 지금 시각이 1초마다 흘러가다가 사람이 고치면 멈춤, 안 고쳤으면 저장하는 순간의 시각(`clockTime`). 수정 창은 그 내역 시각(지우면 null). 결제 문자는 `parsePayText` `time`(14:23 → 14:23:00), 없으면 저장하는 시각(`payTxData` `nowTime`, pay-save는 알림 시각·기기 시간대). 즐겨찾기 바로 저장·장보기 결제는 지금 시각, **반복 내역은 시각 없음**(기기마다 같은 내용이어야 함). 목록은 시:분(`.tx-time`), 같은 날은 시각 늦은 순 → 시각 없는 것 → 입력 순. CSV는 시각이 하나라도 있으면 "시각" 열. 029 전 DB면 `timeColRef` false로 시각만 빼고 저장 + 029 안내(schemaNeed 대상), pay-save도 칸 없음 오류면 빼고 다시. 029가 예전 내역을 입력한 순간(`created_at`, 한국 시간)으로 채움(변경 기록·버전 트리거를 잠시 끄고) |
-| 안드로이드 전용 앱 | `android-native/` 코틀린 앱은 기존 앱(`android/`)과 **별도**로 단계별 개발(1 보기 → 2 입력 → 3 즐겨찾기·장보기·반복 → 4 나머지 → 5 푸시). 지금은 1단계: 가계부 데이터는 읽기만, 없는 기능은 웹앱 주소로 엶. 요약·예산·카테고리·내역 목록의 계산·문구를 웹에서 바꾸면 `core/Rules.kt`도 같이 고친다(`npm run test:native`가 알려 줌). 서버 통신은 `data/Backend` 한곳. 목록 설정(반복·즐겨찾기 등)을 저장하게 되면 모르는 칸을 지우지 않고 돌려보낼 것 |
+| 안드로이드 전용 앱 | `android-native/` 코틀린 앱은 기존 앱(`android/`)과 **별도**로 단계별 개발(1 보기 → 2 입력 → 3 즐겨찾기·장보기·반복 → 4 나머지 → 5 푸시). 빌드는 둘: `live`(실제 가계부, `ledger.properties`)와 `dev`(테스트 DB, `ledger-dev.properties`, 노란 띠). 웹앱은 `npm run dev:testdb`로 테스트 DB 연결. 데이터를 바꾸는 기능은 테스트 DB에서 먼저 확인. 지금은 1단계: 가계부 데이터는 읽기만, 없는 기능은 웹앱 주소로 엶. 요약·예산·카테고리·내역 목록의 계산·문구를 웹에서 바꾸면 `core/Rules.kt`도 같이 고친다(`npm run test:native`가 알려 줌). 서버 통신은 `data/Backend` 한곳. 목록 설정(반복·즐겨찾기 등)을 저장하게 되면 모르는 칸을 지우지 않고 돌려보낼 것 |
 | 구독 자동 발견 | 3달 이상 연속, 한 달 1회, 금액 차 10% 이내, 날짜 차 6일 이내, 마지막이 이번 달·지난달. 등록하면 `last`=마지막 결제 달(`ruleFromSuggestion`), 안내 문구는 `suggestionStartText`(이번 달 몫이 바로 기록되는지). 무시 목록은 공유 설정(`dismissed_subs`) |
 
 ### 4.4 전체 백업·복원
@@ -157,6 +157,7 @@ scripts/standby-sync.sh   대기 서버 복사 (bash, 리눅스). 안내: docs/s
 | 007_notifications | `device_id`, `push_subscriptions` | 006 |
 | 008_sharing_favorites | 공유(참여자·초대·RLS 변경·함수), `favorites`, 푸시 구독 `account_id` | 007 |
 | 009_report_schedule | 리포트 예약 (선택, 프로젝트ID·비밀 값을 채워서 실행) | 008, 함수 배포 |
+| 030_table_grants | 테이블 접근 권한(GRANT). **2026-05-30 이후 만든 Supabase 프로젝트는 새 테이블에 권한을 자동으로 주지 않음** → 로그인해도 42501. 새 프로젝트만 필요(예전 프로젝트엔 이미 있음, schemaNeed 대상 아님). 앞으로 새 테이블을 만들 때는 그 파일에서 `authenticated`·`service_role`에 직접 grant 할 것 | 010 |
 | 029_tx_time | 내역 시각 `transactions.tx_time`(time(0)) + 예전 내역을 `created_at`(한국 시간)으로 채움(변경 기록·버전 트리거 잠시 끔) + `restore_backup`에 `tx_time` 추가 | 014·017 |
 | 028_todo_alarm_schedule | 시각 푸시 예약(선택) `send_todo_alarms()` + cron `ledger-todo-at` 5분(알릴 만한 할 일과 푸시 기기가 있을 때만 호출), 담당 푸시 트리거. schema.sql 에는 넣지 않음 | 009·027, 함수 재배포 |
 | 027_todo_options | `todos.opts`, `todo_push_log`(service_role 전용), `restore_todos` 에 opts 추가(025를 다시 실행하면 027도 다시 실행해야 함). 선택(schemaNeed 대상 아님, `TodoPage`가 안내) | 025 |

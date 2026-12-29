@@ -5,8 +5,8 @@
 | | 기존 앱 `android/` | 전용 앱 `android-native/` |
 |---|---|---|
 | 화면 | 웹앱을 크롬으로 엶 | 코틀린(Jetpack Compose) |
-| 앱 ID | `app.moneyc.ledger` | `app.moneyc.ledger.kt` (나란히 설치됨) |
-| 이름 | 가계부 | 가계부 시험 |
+| 앱 ID | `app.moneyc.ledger` | `app.moneyc.ledger.kt` / 테스트 DB용 `app.moneyc.ledger.kt.dev` (나란히 설치됨) |
+| 이름 | 가계부 | 가계부 시험 / 가계부 테스트DB |
 | 카드 알림·푸시 | 있음 | 아직 없음 |
 
 ## 단계
@@ -29,11 +29,27 @@ node scripts/native-config.mjs
 배포된 웹앱에 공개돼 있는 서버 주소와 anon 키로 `android-native/ledger.properties`를 만들어요(한 번만, 깃허브에 안 올라감). 관리자 키를 넣으면 빌드가 멈춰요.
 
 ```powershell
-$env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USERPROFILE\Android\Sdk"; & .\android-native\gradlew.bat -p android-native testDebugUnitTest assembleDebug
+$env:JAVA_HOME = "$env:USERPROFILE\Android\jdk17"; $env:ANDROID_HOME = "$env:USERPROFILE\Android\Sdk"; & .\android-native\gradlew.bat -p android-native testDevDebugUnitTest assembleDebug
 ```
-- APK: `android-native/app/build/outputs/apk/debug/app-debug.apk`
+- 실제 가계부에 연결: `android-native/app/build/outputs/apk/live/debug/app-live-debug.apk` ("가계부 시험")
+- 테스트 DB에 연결: `android-native/app/build/outputs/apk/dev/debug/app-dev-debug.apk` ("가계부 테스트DB", 위에 노란 띠)
 - 시험용 서명이라 **다른 컴퓨터에서 만든 APK로는 덮어 설치할 수 없어요**(지우고 다시 설치). 정식 서명은 아직 정하지 않았어요
 - "Unable to delete directory"·`AccessDeniedException`이면(윈도우가 빈 폴더에 "읽기 전용"을 붙인 경우) `android-native/app/build` 폴더를 지우고 다시
+
+## 테스트 DB
+
+내역을 바꾸는 기능(2단계부터)은 실제 가계부가 아니라 **따로 만든 테스트용 Supabase 프로젝트**에서 먼저 확인해요.
+
+1. 새 프로젝트 → SQL Editor에서 `supabase/schema.sql` 실행 (이미 예전 파일로 실행했다면 `supabase/030_table_grants.sql`만 추가로)
+2. Authentication → Users → Add user로 테스트 계정 만들기(Auto Confirm 체크)
+3. `android-native/ledger-dev.properties` 두 줄 (공개용 키만, 깃허브에 안 올라감):
+   ```
+   SUPABASE_URL=https://테스트프로젝트.supabase.co
+   SUPABASE_ANON_KEY=테스트 프로젝트의 anon 또는 publishable 키
+   ```
+4. 웹앱도 테스트 DB로 띄우려면 같은 값을 `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`로 저장소 폴더의 `.env.testdb.local`에 넣고 `npm run dev:testdb` → http://localhost:5174
+
+실제 가계부 주소를 `ledger-dev.properties`에 넣으면 빌드가 멈춰요. 테스트DB 앱의 "웹앱에서 …" 버튼은 실제 가계부를 열지 않아요.
 
 ## 웹앱과 규칙 맞추기
 

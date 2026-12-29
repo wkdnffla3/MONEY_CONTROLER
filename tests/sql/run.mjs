@@ -74,6 +74,8 @@ const SUITES = [
   { name: 'tx-time', files: [schema, 'tx-time.test.sql'], vars: { migration: mig('029_tx_time.sql') } },
   // 이미 쓰던 DB(011 전)에 011 → 017 → 029 를 차례로 실행한 경우
   { name: 'tx-time-upgrade', files: [path.join(here, 'fixtures/schema_pre011.sql'), ...['011_memo_200.sql', '012_push_endpoint_hosts.sql', '013_rename_category.sql', '014_restore_backup.sql', '015_recurring_100.sql', '016_delete_account.sql', '017_versions.sql', '029_tx_time.sql'].map(mig), 'tx-time.test.sql'], vars: { migration: mig('029_tx_time.sql') } },
+  // 접근 권한을 자동으로 주지 않는 새 Supabase 프로젝트 (2026-05-30 이후)
+  { name: 'table-grants', files: [path.join(here, 'fixtures/no_default_grants.sql'), schema, 'table-grants.test.sql'], vars: { migration: mig('030_table_grants.sql') } },
   { name: 'card-due', files: [schema, noExt('009_report_schedule.sql'), noExt('018_card_due_schedule.sql'), 'card-due.test.sql'], vars: { migration: noExt('018_card_due_schedule.sql') } },
 ];
 

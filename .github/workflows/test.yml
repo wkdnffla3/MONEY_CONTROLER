@@ -36,7 +36,7 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: gradle
-      - run: bash android-native/gradlew -p android-native testDebugUnitTest assembleDebug
+      - run: bash android-native/gradlew -p android-native testDevDebugUnitTest assembleDebug
 
   e2e:
     name: 브라우저 (Playwright)
